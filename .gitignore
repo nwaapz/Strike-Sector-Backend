@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.nupkg
+project.lock.json
+artifacts/
+TestResults/
+*.log
+appsettings.*.local.json
+.env
+.env.*
