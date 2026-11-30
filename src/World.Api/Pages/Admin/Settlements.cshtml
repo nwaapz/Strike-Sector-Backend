@@ -20,6 +20,14 @@
     </form>
     <small>Currently @Model.Count exist. The target is the final total, not the number to add.</small>
 </section>
+<section class="admin-card">
+    <h2>Clear generated settlements</h2>
+    <p>Remove all settlements and their production settings from the active game map. Imported country locations stay on the server so you can generate places again. Terrain and saved map snapshots are preserved.</p>
+    <p>Clearing is blocked while any settlement belongs to a player. New players cannot join until settlements are generated again. Refresh open maps after clearing; loading an older saved map can restore its settlements.</p>
+    <form method="post" asp-page-handler="Clear" onsubmit="return confirm('Clear ALL generated settlements and their production settings? Imported location data will be kept.');">
+        <button type="submit" disabled="@(Model.Count == 0)">Clear all generated settlements</button>
+    </form>
+</section>
 <div class="table-scroll"><table class="data-table">
     <thead><tr><th>Settlement / HQ</th><th>Hex</th><th>Controller</th><th>Production</th></tr></thead>
     <tbody>

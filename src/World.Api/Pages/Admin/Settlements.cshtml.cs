@@ -26,7 +26,7 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
     [BindProperty(SupportsGet = true)] public int PageNumber { get; set; } = 1;
     [BindProperty(SupportsGet = true)] public int PageSize { get; set; } = 25;
     public int TotalPages { get; private set; }
-    public string? Status { get; private set; }
+    [TempData] public string? Status { get; set; }
     public IReadOnlyList<WorldSettlement> Settlements { get; private set; } = [];
     public IReadOnlyList<StrikeSector.World.Domain.Economy.WorldResourceDefinition> Resources { get; private set; } = [];
 
@@ -42,6 +42,24 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
         Count = total;
         AvailableToBuild = await CountAvailableAsync(ct);
         ImportedPlaceCount = await db.CountryPlaces.CountAsync(p => p.Country == "ukraine", ct);
+    }
+
+    public async Task<IActionResult> OnPostClearAsync(CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Serialize with generation, player assignment, and production ticks.
+        await WorldResourceProductionProcessor.LockWorldAsync(db, ct);
+        if (await db.Settlements.AnyAsync(s => s.OwnerPlayFabId != null, ct))
+        {
+            Status = "Cannot clear settlements while players own them. Remove their assignments through Players first, then try again.";
+            return RedirectToPage();
+        }
+
+        // Production rows cascade from settlements; CountryPlaces is the retained source catalog.
+        var removed = await db.Settlements.ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
+        Status = $"Cleared {removed} settlements and their production settings. Imported location data is preserved.";
+        return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostGenerateAsync(CancellationToken ct)
