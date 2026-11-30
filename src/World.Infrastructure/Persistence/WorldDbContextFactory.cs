@@ -8,7 +8,7 @@ public sealed class WorldDbContextFactory : IDesignTimeDbContextFactory<WorldDbC
     public WorldDbContext CreateDbContext(string[] args)
     {
         var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__World")
-            ?? "Host=localhost;Port=5432;Database=strike_sector_world;Username=postgres;Password=postgres";
+            ?? "Host=localhost;Port=5432;Database=strike_sector_world;Username=STS;Password=STS";
 
         var options = new DbContextOptionsBuilder<WorldDbContext>()
             .UseNpgsql(connectionString)

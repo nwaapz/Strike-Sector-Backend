@@ -1,0 +1,50 @@
+@page "/admin/setup"
+@using StrikeSector.World.Domain.Map
+@model SetupModel
+@{
+    ViewData["Title"] = "Setup";
+}
+
+<div class="panel panel-narrow">
+    <h1>Global map bounds</h1>
+    <p class="hint">Sets the world rectangle (min/max X and Y). Empty tiles are not generated. Max span per axis is @WorldBounds.MaxAxisSpan.</p>
+
+    <form method="post">
+        <div class="grid">
+            <div>
+                <label for="MinX">Min X</label>
+                <input id="MinX" asp-for="MinX" type="number" />
+            </div>
+            <div>
+                <label for="MinY">Min Y</label>
+                <input id="MinY" asp-for="MinY" type="number" />
+            </div>
+            <div>
+                <label for="MaxX">Max X</label>
+                <input id="MaxX" asp-for="MaxX" type="number" />
+            </div>
+            <div>
+                <label for="MaxY">Max Y</label>
+                <input id="MaxY" asp-for="MaxY" type="number" />
+            </div>
+        </div>
+        <h2 class="setup-subhead">Land stretch</h2>
+        <p class="hint">1 fills the geographic window. Raise X to make land wider, raise Y to make land taller. If Eurasia looks too tall, try Y around 0.35.</p>
+        <div class="grid">
+            <div>
+                <label for="StretchX">Stretch X</label>
+                <input id="StretchX" asp-for="StretchX" type="number" step="0.05" min="@WorldBounds.MinStretch" max="@WorldBounds.MaxStretch" />
+            </div>
+            <div>
+                <label for="StretchY">Stretch Y</label>
+                <input id="StretchY" asp-for="StretchY" type="number" step="0.05" min="@WorldBounds.MinStretch" max="@WorldBounds.MaxStretch" />
+            </div>
+        </div>
+        <button type="submit">Save bounds</button>
+    </form>
+    <p class="hint">Mainland hexes (excluding islands): @Model.MainlandHexes.ToString("N0")</p>
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <p class="msg @(Model.Saved ? "ok" : null)">@Model.Message</p>
+    }
+</div>

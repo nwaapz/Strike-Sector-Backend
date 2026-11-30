@@ -1,0 +1,29 @@
+@page
+@model StrikeSector.World.Api.Pages.Admin.CountryDataModel
+@{ ViewData["Title"] = "Country Data"; }
+<h1>Country Data</h1>
+<p>Imported Ukraine places: @Model.ImportedPlaces</p>
+@if (Model.MigrationRequired)
+{
+    <p role="alert">@Model.Message</p>
+}
+else
+{
+<form method="post" asp-page-handler="Estimate">
+    <label asp-for="Country">Country</label>
+    <select asp-for="Country"><option value="ukraine">Ukraine</option></select>
+    <label><input asp-for="Settlements" /> Cities, towns, villages, hamlets</label>
+    <label>Maximum places <input asp-for="MaximumPlaces" type="number" min="1" /></label>
+    <button type="submit">Check download size</button>
+</form>
+@if (Model.DownloadBytes.HasValue)
+{
+    <form method="post" asp-page-handler="Import">
+        <input type="hidden" asp-for="Country" />
+        <input type="hidden" asp-for="Settlements" />
+        <input type="hidden" asp-for="MaximumPlaces" />
+        <button type="submit">Download and import</button>
+    </form>
+}
+<p>@Model.Message</p>
+}

@@ -1,19 +1,57 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using StrikeSector.World.Domain.Auth;
 using StrikeSector.World.Domain.Contracts;
+using StrikeSector.World.Infrastructure.Map;
 using StrikeSector.World.Infrastructure.Persistence;
 
 namespace StrikeSector.World.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/map")]
 public sealed class MapController : ControllerBase
 {
     private readonly WorldDbContext _db;
+    private readonly WorldBoundsService _bounds;
+    private readonly WorldPlayerService _players;
 
-    public MapController(WorldDbContext db)
+    public MapController(WorldDbContext db, WorldBoundsService bounds, WorldPlayerService players)
     {
         _db = db;
+        _bounds = bounds;
+        _players = players;
+    }
+
+    [HttpGet("player-position")]
+    public async Task<ActionResult<WorldPlayerPositionDto>> GetPlayerPosition(CancellationToken cancellationToken)
+    {
+        var playFabId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(playFabId))
+            return Unauthorized();
+
+        var displayName = User.FindFirstValue(PlayFabClaimTypes.DisplayName)
+            ?? User.FindFirstValue(ClaimTypes.Name);
+
+        try
+        {
+            var (player, isNew) = await _players.GetOrAssignAsync(playFabId, displayName, cancellationToken);
+            var resources = await _players.ListWalletAsync(player.PlayFabId, cancellationToken);
+            return Ok(new WorldPlayerPositionDto(player.PlayFabId, player.X, player.Y, isNew, resources));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(ex.Message);
+        }
+    }
+
+    [HttpGet("bounds")]
+    public async Task<ActionResult<WorldBoundsDto>> GetBounds(CancellationToken cancellationToken)
+    {
+        var bounds = await _bounds.GetAsync(cancellationToken);
+        return Ok(new WorldBoundsDto(bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY));
     }
 
     [HttpGet("viewport")]
@@ -29,6 +67,14 @@ public sealed class MapController : ControllerBase
 
         if (maxX - minX > 64 || maxY - minY > 64)
             return BadRequest("Viewport is too large.");
+
+        var bounds = await _bounds.GetAsync(cancellationToken);
+        minX = Math.Clamp(minX, bounds.MinX, bounds.MaxX);
+        minY = Math.Clamp(minY, bounds.MinY, bounds.MaxY);
+        maxX = Math.Clamp(maxX, bounds.MinX, bounds.MaxX);
+        maxY = Math.Clamp(maxY, bounds.MinY, bounds.MaxY);
+        if (maxX < minX || maxY < minY)
+            return BadRequest("Viewport is outside world bounds.");
 
         var tiles = await _db.Tiles
             .AsNoTracking()

@@ -23,8 +23,9 @@ public sealed class WorldTickWorker : BackgroundService
             try
             {
                 using var scope = _scopeFactory.CreateScope();
-                var processor = scope.ServiceProvider.GetRequiredService<IDueEventProcessor>();
-                var processed = await processor.ProcessDueAsync(DateTimeOffset.UtcNow, stoppingToken);
+                var now = DateTimeOffset.UtcNow;
+                var events = scope.ServiceProvider.GetRequiredService<IDueEventProcessor>();
+                var processed = await events.ProcessDueAsync(now, stoppingToken);
                 if (processed > 0)
                     _logger.LogInformation("Processed {Count} due events", processed);
             }

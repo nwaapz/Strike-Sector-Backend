@@ -1,0 +1,56 @@
+@page "/admin/maps"
+@model MapsModel
+@{
+    ViewData["Title"] = "Maps";
+}
+
+<div class="panel panel-wide">
+    <h1>Maps</h1>
+    <p class="hint">Named snapshots of world bounds, stretch, and painted land. Load replaces the live world. Delete removes the snapshot only.</p>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <p class="msg @(Model.Saved ? "ok" : null)">@Model.Message</p>
+    }
+
+    @if (Model.Maps.Count == 0)
+    {
+        <p class="hint">No maps saved yet. Open World Builder, name the map, and Save.</p>
+    }
+    else
+    {
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Bounds</th>
+                    <th>Saved (UTC)</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var map in Model.Maps)
+            {
+                <tr>
+                    <td>@map.Name</td>
+                    <td class="mono">@map.MinX,@map.MinY → @map.MaxX,@map.MaxY</td>
+                    <td>@map.SavedAt.UtcDateTime.ToString("u")</td>
+                    <td>
+                        <div class="row-actions">
+                            <form method="post" asp-page-handler="Load" class="inline-form">
+                                <input type="hidden" name="id" value="@map.Id" />
+                                <button type="submit">Load</button>
+                            </form>
+                            <form method="post" asp-page-handler="Delete" class="inline-form"
+                                  onsubmit="return confirm('Delete this saved map? The live world is not changed.');">
+                                <input type="hidden" name="id" value="@map.Id" />
+                                <button type="submit" class="btn-danger">Delete</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

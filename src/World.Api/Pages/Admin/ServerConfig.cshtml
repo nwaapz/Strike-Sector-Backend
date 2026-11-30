@@ -1,0 +1,63 @@
+@page "/admin/server-config"
+@model ServerConfigModel
+@{
+    ViewData["Title"] = "Server Config";
+}
+
+<div class="panel panel-wide">
+    <h1>Server Config</h1>
+    <p class="hint">Headquarters grants these amounts to every player wallet on each resource’s own timer. Seconds per tick of 0 turns that resource off. World.Api pushes wallet updates over the map hub.</p>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <p class="msg @(Model.Saved ? "ok" : null)">@Model.Message</p>
+    }
+
+    @if (Model.Resources.Count == 0)
+    {
+        <p class="hint">No resource types yet. Add them on <a asp-page="/Admin/PlayerConfig">Players Config</a> first.</p>
+    }
+    else
+    {
+        <form method="post">
+            <table class="data-table resource-table">
+                <thead>
+                    <tr>
+                        <th>Icon</th>
+                        <th>Name</th>
+                        <th>Seconds per tick</th>
+                        <th>HQ amount each tick</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @for (var i = 0; i < Model.Resources.Count; i++)
+                {
+                    var resource = Model.Resources[i];
+                    <tr>
+                        <td>
+                            <input type="hidden" asp-for="Rows[i].Id" />
+                            @if (!string.IsNullOrEmpty(resource.IconPath))
+                            {
+                                <img class="resource-icon" src="@resource.IconPath" alt="" />
+                            }
+                            else
+                            {
+                                <span class="hint">—</span>
+                            }
+                        </td>
+                        <td>@resource.Name</td>
+                        <td>
+                            <input asp-for="Rows[i].ProductionIntervalSeconds" type="number" min="0" step="1" />
+                        </td>
+                        <td>
+                            <input asp-for="Rows[i].ProductionAmountPerTick" type="number" min="0" step="1"
+                                   title="How many of this resource Headquarters produces each tick" />
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+            <button type="submit">Save production</button>
+        </form>
+    }
+</div>

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using StrikeSector.World.Infrastructure.Persistence;
@@ -5,6 +6,7 @@ using StrikeSector.World.Infrastructure.Persistence;
 namespace StrikeSector.World.Api.Controllers;
 
 [ApiController]
+[AllowAnonymous]
 [Route("health")]
 public sealed class HealthController : ControllerBase
 {

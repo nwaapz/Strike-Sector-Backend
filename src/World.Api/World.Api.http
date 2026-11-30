@@ -1,6 +1,25 @@
 @World.Api_HostAddress = http://localhost:5156
+@SessionTicket = replace-with-playfab-session-ticket
 
-GET {{World.Api_HostAddress}}/weatherforecast/
+GET {{World.Api_HostAddress}}/health
 Accept: application/json
 
 ###
+
+GET {{World.Api_HostAddress}}/api/me
+Authorization: PlayFab {{SessionTicket}}
+
+###
+
+GET {{World.Api_HostAddress}}/api/map/bounds
+Authorization: PlayFab {{SessionTicket}}
+
+###
+
+GET {{World.Api_HostAddress}}/api/map/player-position
+Authorization: PlayFab {{SessionTicket}}
+
+###
+
+GET {{World.Api_HostAddress}}/api/map/viewport?minX=0&minY=0&maxX=8&maxY=8
+Authorization: PlayFab {{SessionTicket}}

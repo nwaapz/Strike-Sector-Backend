@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using StrikeSector.World.Domain.Economy;
 using StrikeSector.World.Domain.Map;
 using StrikeSector.World.Domain.Simulation;
 
@@ -14,9 +15,52 @@ public sealed class WorldDbContext : DbContext
     public DbSet<WorldTile> Tiles => Set<WorldTile>();
     public DbSet<WorldStation> Stations => Set<WorldStation>();
     public DbSet<ScheduledEvent> ScheduledEvents => Set<ScheduledEvent>();
+    public DbSet<WorldBounds> Bounds => Set<WorldBounds>();
+    public DbSet<WorldPlayer> Players => Set<WorldPlayer>();
+    public DbSet<WorldTerrainPaint> TerrainPaints => Set<WorldTerrainPaint>();
+    public DbSet<WorldMap> WorldMaps => Set<WorldMap>();
+    public DbSet<WorldMapPaint> WorldMapPaints => Set<WorldMapPaint>();
+    public DbSet<WorldResourceDefinition> ResourceDefinitions => Set<WorldResourceDefinition>();
+    public DbSet<WorldPlayerResource> PlayerResources => Set<WorldPlayerResource>();
+    public DbSet<WorldResourceField> ResourceFields => Set<WorldResourceField>();
+    public DbSet<WorldMapResourceField> WorldMapResourceFields => Set<WorldMapResourceField>();
+    public DbSet<WorldSettlement> Settlements => Set<WorldSettlement>();
+    public DbSet<CountryPlace> CountryPlaces => Set<CountryPlace>();
+    public DbSet<WorldSettlementProduction> SettlementProduction => Set<WorldSettlementProduction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<CountryPlace>(entity =>
+        {
+            entity.HasKey(p => new { p.Country, p.SourceId });
+            entity.Property(p => p.Country).HasMaxLength(64);
+            entity.Property(p => p.Name).HasMaxLength(160);
+            entity.Property(p => p.Kind).HasMaxLength(16);
+            entity.HasIndex(p => new { p.Country, p.Kind });
+        });
+        modelBuilder.Entity<WorldSettlement>(entity =>
+        {
+            entity.HasIndex(s => new { s.X, s.Y }).IsUnique();
+            entity.HasIndex(s => s.OwnerPlayFabId).IsUnique();
+            entity.Property(s => s.Name).HasMaxLength(128);
+            entity.Property(s => s.OwnerPlayFabId).HasMaxLength(64);
+            entity.HasOne<WorldPlayer>().WithOne()
+                .HasForeignKey<WorldSettlement>(s => s.OwnerPlayFabId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasMany(s => s.Production).WithOne()
+                .HasForeignKey(p => p.SettlementId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<WorldSettlementProduction>(entity =>
+        {
+            entity.HasKey(p => new { p.SettlementId, p.ResourceDefinitionId });
+            entity.HasOne<WorldResourceDefinition>().WithMany()
+                .HasForeignKey(p => p.ResourceDefinitionId).OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_SettlementProduction_Amount", "\"AmountPerTick\" >= 0");
+                table.HasCheckConstraint("CK_SettlementProduction_Interval", "\"IntervalSeconds\" > 0");
+            });
+        });
         modelBuilder.Entity<WorldTile>(entity =>
         {
             entity.HasKey(t => t.Id);
@@ -30,6 +74,113 @@ public sealed class WorldDbContext : DbContext
         {
             entity.HasKey(s => s.Id);
             entity.Property(s => s.PlayerId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<WorldPlayer>(entity =>
+        {
+            entity.HasKey(p => p.PlayFabId);
+            entity.Property(p => p.PlayFabId).HasMaxLength(64);
+            entity.Property(p => p.DisplayName).HasMaxLength(32);
+            entity.HasIndex(p => new { p.X, p.Y }).IsUnique();
+        });
+
+        modelBuilder.Entity<WorldTerrainPaint>(entity =>
+        {
+            entity.HasKey(p => new { p.X, p.Y });
+            entity.ToTable("TerrainPaints");
+        });
+
+        modelBuilder.Entity<WorldMap>(entity =>
+        {
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.Name).HasMaxLength(WorldMap.MaxNameLength);
+            entity.Property(m => m.NormalizedName).HasMaxLength(WorldMap.MaxNameLength);
+            entity.Property(m => m.GeoId).HasMaxLength(WorldGeo.MaxIdLength);
+            entity.Property(m => m.WorldState).HasColumnType("jsonb");
+            entity.HasIndex(m => m.NormalizedName).IsUnique();
+            entity.HasMany(m => m.Paints)
+                .WithOne(p => p.Map)
+                .HasForeignKey(p => p.MapId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(m => m.ResourceFields)
+                .WithOne(f => f.Map)
+                .HasForeignKey(f => f.MapId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable("WorldMaps");
+        });
+
+        modelBuilder.Entity<WorldMapPaint>(entity =>
+        {
+            entity.HasKey(p => new { p.MapId, p.X, p.Y });
+            entity.ToTable("WorldMapPaints");
+        });
+
+        modelBuilder.Entity<WorldBounds>(entity =>
+        {
+            entity.HasKey(b => b.Id);
+            entity.Property(b => b.GeoId).HasMaxLength(WorldGeo.MaxIdLength);
+            entity.HasData(new WorldBounds
+            {
+                Id = WorldBounds.SingletonId,
+                MinX = WorldBounds.DefaultMin,
+                MinY = WorldBounds.DefaultMin,
+                MaxX = WorldBounds.DefaultMax,
+                MaxY = WorldBounds.DefaultMax,
+                StretchX = WorldBounds.DefaultStretch,
+                StretchY = WorldBounds.DefaultStretch,
+                GeoId = WorldGeo.DefaultId,
+                InlandWater = true,
+                OutsideBlack = false
+            });
+        });
+
+        modelBuilder.Entity<WorldResourceDefinition>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Name).HasMaxLength(WorldResourceDefinition.MaxNameLength);
+            entity.Property(r => r.IconPath).HasMaxLength(WorldResourceDefinition.MaxIconPathLength);
+            entity.HasIndex(r => r.Name).IsUnique();
+            entity.HasIndex(r => r.PaintDigit)
+                .IsUnique()
+                .HasFilter("\"PaintDigit\" IS NOT NULL");
+            entity.Property(r => r.ProductionIntervalSeconds).HasDefaultValue(0);
+            entity.Property(r => r.ProductionAmountPerTick).HasDefaultValue(1);
+            entity.ToTable("ResourceDefinitions");
+        });
+
+        modelBuilder.Entity<WorldResourceField>(entity =>
+        {
+            entity.HasKey(f => new { f.X, f.Y });
+            entity.HasOne<WorldResourceDefinition>()
+                .WithMany()
+                .HasForeignKey(f => f.ResourceDefinitionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable("ResourceFields");
+        });
+
+        modelBuilder.Entity<WorldMapResourceField>(entity =>
+        {
+            entity.HasKey(f => new { f.MapId, f.X, f.Y });
+            entity.HasOne<WorldResourceDefinition>()
+                .WithMany()
+                .HasForeignKey(f => f.ResourceDefinitionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable("WorldMapResourceFields");
+        });
+
+        modelBuilder.Entity<WorldPlayerResource>(entity =>
+        {
+            entity.HasKey(r => new { r.PlayFabId, r.ResourceDefinitionId });
+            entity.Property(r => r.PlayFabId).HasMaxLength(64);
+            entity.HasOne<WorldPlayer>()
+                .WithMany()
+                .HasForeignKey(r => r.PlayFabId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<WorldResourceDefinition>()
+                .WithMany()
+                .HasForeignKey(r => r.ResourceDefinitionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable("PlayerResources");
         });
 
         modelBuilder.Entity<ScheduledEvent>(entity =>

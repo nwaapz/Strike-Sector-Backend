@@ -1,0 +1,90 @@
+@page "/admin/player-config"
+@model PlayerConfigModel
+@{
+    ViewData["Title"] = "Players Config";
+}
+
+<div class="panel panel-wide">
+    <h1>Players Config</h1>
+    <p class="hint">World resource types shown to players later. Add or remove names freely; starting amount is stored here only (not granted to players yet).</p>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <p class="msg @(Model.Saved ? "ok" : null)">@Model.Message</p>
+    }
+
+    <h2 class="setup-subhead">Add resource</h2>
+    <form method="post" asp-page-handler="Add" enctype="multipart/form-data" class="resource-add-form">
+        <div class="grid">
+            <div>
+                <label for="Name">Name</label>
+                <input id="Name" asp-for="Name" maxlength="32" required />
+            </div>
+            <div>
+                <label for="InitialAmount">Initial amount</label>
+                <input id="InitialAmount" asp-for="InitialAmount" type="number" min="0" step="1" />
+            </div>
+        </div>
+        <label for="icon">Icon</label>
+        <input id="icon" type="file" name="icon" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required />
+        <button type="submit">Add resource</button>
+    </form>
+
+    @if (Model.Resources.Count == 0)
+    {
+        <p class="hint">No resource types yet. Add a name, starting amount, and icon above.</p>
+    }
+    else
+    {
+        <table class="data-table resource-table">
+            <thead>
+                <tr>
+                    <th>Icon</th>
+                    <th>Name</th>
+                    <th>Initial amount</th>
+                    <th>Replace icon</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var resource in Model.Resources)
+            {
+                <tr>
+                    <td>
+                        @if (!string.IsNullOrEmpty(resource.IconPath))
+                        {
+                            <img class="resource-icon" src="@resource.IconPath" alt="" />
+                        }
+                        else
+                        {
+                            <span class="hint">—</span>
+                        }
+                    </td>
+                    <td>
+                        <form id="update-@resource.Id" method="post" asp-page-handler="Update" enctype="multipart/form-data" class="inline-form">
+                            <input type="hidden" name="id" value="@resource.Id" />
+                            <input type="text" name="name" value="@resource.Name" maxlength="32" required />
+                        </form>
+                    </td>
+                    <td>
+                        <input form="update-@resource.Id" type="number" name="initialAmount" value="@resource.InitialAmount" min="0" step="1" />
+                    </td>
+                    <td>
+                        <input form="update-@resource.Id" type="file" name="icon" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+                    </td>
+                    <td>
+                        <div class="row-actions">
+                            <button form="update-@resource.Id" type="submit">Save</button>
+                            <form method="post" asp-page-handler="Delete" class="inline-form"
+                                  onsubmit="return confirm('Remove this resource type? Player wallets are not changed.');">
+                                <input type="hidden" name="id" value="@resource.Id" />
+                                <button type="submit" class="btn-danger">Remove</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

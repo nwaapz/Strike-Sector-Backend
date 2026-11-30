@@ -13,3 +13,6 @@ TestResults/
 appsettings.*.local.json
 .env
 .env.*
+!.env.example
+src/World.Api/wwwroot/uploads/resources/*
+!src/World.Api/wwwroot/uploads/resources/.gitkeep

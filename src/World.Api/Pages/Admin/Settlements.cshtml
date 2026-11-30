@@ -1,0 +1,82 @@
+@page
+@model StrikeSector.World.Api.Pages.Admin.SettlementsModel
+@{
+    ViewData["Title"] = "Settlements";
+}
+<h1>Settlements</h1>
+<div class="page-summary"><strong>@Model.Count</strong> settlements <span>·</span> <strong>@Model.ImportedPlaceCount</strong> imported places <span>·</span> <strong>@Model.AvailableToBuild</strong> free land slots</div>
+<div asp-validation-summary="All"></div>
+@if (!string.IsNullOrWhiteSpace(Model.Status))
+{
+    <p>@Model.Status</p>
+}
+<section class="admin-card">
+    <h2>Generate from imported places</h2>
+    <p>Imported country data is the only source for new settlements. Real coordinates are mapped to the nearest free land hex; existing settlements and players are preserved.</p>
+    <form method="post" asp-page-handler="GenerateImported" class="action-row">
+        <label asp-for="TargetCount">Total settlements wanted</label>
+        <input asp-for="TargetCount" type="number" min="1" required />
+        <button type="submit">Generate settlements</button>
+    </form>
+    <small>Currently @Model.Count exist. The target is the final total, not the number to add.</small>
+</section>
+<div class="table-scroll"><table class="data-table">
+    <thead><tr><th>Settlement / HQ</th><th>Hex</th><th>Controller</th><th>Production</th></tr></thead>
+    <tbody>
+    @foreach (var settlement in Model.Settlements)
+    {
+        <tr>
+            <td>@settlement.Name</td><td>@settlement.X, @settlement.Y</td><td>@(settlement.OwnerPlayFabId ?? "Bot")</td>
+            <td>
+                @if (settlement.OwnerPlayFabId is null)
+                {
+                    <details class="production-details">
+                        <summary>Configure production (@Model.Resources.Count resources)</summary>
+                        <div class="production-editor">
+                        @foreach (var resource in Model.Resources)
+                        {
+                            var rate = settlement.Production.FirstOrDefault(p => p.ResourceDefinitionId == resource.Id);
+                            <form method="post" asp-page-handler="Rate">
+                                <input type="hidden" name="settlementId" value="@settlement.Id" />
+                                <input type="hidden" name="resourceId" value="@resource.Id" />
+                                <label>@resource.Name <input name="amount" aria-label="@resource.Name amount" type="number" min="0" value="@(rate?.AmountPerTick ?? 0)" required /></label>
+                                <span>per</span>
+                                <input name="intervalSeconds" aria-label="@resource.Name interval seconds" type="number" min="1" value="@(rate?.IntervalSeconds ?? 60)" required />
+                                <span>seconds</span>
+                                <button type="submit">Save</button>
+                            </form>
+                        }
+                        </div>
+                    </details>
+                }
+                else
+                {
+                    <span class="production-readonly">Player-controlled</span>
+                    @foreach (var resource in Model.Resources)
+                    {
+                        var rate = settlement.Production.FirstOrDefault(p => p.ResourceDefinitionId == resource.Id);
+                        if (rate is not null) { <div>@resource.Name: @rate.AmountPerTick / @rate.IntervalSeconds sec</div> }
+                    }
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table></div>
+@if (Model.TotalPages > 1)
+{
+    <nav class="pagination" aria-label="Settlement pages">
+        @if (Model.PageNumber > 1)
+        {
+            <a asp-page="" asp-route-pageNumber="@(Model.PageNumber - 1)" asp-route-pageSize="@Model.PageSize">Previous</a>
+        }
+        <span>Page @Model.PageNumber of @Model.TotalPages</span>
+        @if (Model.PageNumber < Model.TotalPages)
+        {
+            <a asp-page="" asp-route-pageNumber="@(Model.PageNumber + 1)" asp-route-pageSize="@Model.PageSize">Next</a>
+        }
+        <label>Rows <select onchange="location.href='?pageNumber=1&pageSize='+this.value">
+            @foreach (var size in new[] { 10, 25, 50, 100 }) { <option value="@size" selected="@(Model.PageSize == size)">@size</option> }
+        </select></label>
+    </nav>
+}

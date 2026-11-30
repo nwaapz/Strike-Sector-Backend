@@ -1,0 +1,84 @@
+@page "/admin"
+@using System.Globalization
+@using StrikeSector.World.Domain.Map
+@model MapModel
+@{
+    ViewData["Title"] = "World Builder";
+}
+
+<div class="map-page">
+    <div class="hex-map-wrap">
+        <canvas id="hex-map"
+                class="hex-map"
+                data-min-x="@Model.MinX"
+                data-min-y="@Model.MinY"
+                data-max-x="@Model.MaxX"
+                data-max-y="@Model.MaxY"
+                data-stretch-x="@Model.StretchX.ToString(CultureInfo.InvariantCulture)"
+                data-stretch-y="@Model.StretchY.ToString(CultureInfo.InvariantCulture)"
+                data-geo-id="@Model.GeoId"
+                data-inland-water="@(Model.InlandWater ? "true" : "false")"
+                data-outside-black="@(Model.OutsideBlack ? "true" : "false")"></canvas>
+        <p class="hex-map-hud">Mainland <span id="hex-map-mainland">@Model.MainlandHexes.ToString("N0")</span> · Hold P and click to toggle land/water · Hold P+Alt and click to paint void/black · Drag to pan · Scroll to zoom · <span id="hex-map-origin"></span></p>
+        @Html.AntiForgeryToken()
+        <script type="application/json" id="hex-map-players">@Html.Raw(Model.PlayersJson)</script>
+        <script type="application/json" id="hex-map-paints">@Html.Raw(Model.PaintsJson)</script>
+    </div>
+</div>
+
+@section HeaderTools {
+    <div class="hex-map-toolbar">
+        <form method="post" asp-page-handler="Save" class="toolbar-form">
+            <label for="MapName">Name</label>
+            <input id="MapName" asp-for="MapName" type="text" maxlength="64" placeholder="Map name" autocomplete="off" />
+            <button type="submit">Save</button>
+        </form>
+        <form method="post" asp-page-handler="SetGeo" class="toolbar-form">
+            <label for="GeoId">Geo</label>
+            <select id="GeoId" name="geoId" onchange="this.form.submit()">
+                @foreach (var option in WorldGeo.Options)
+                {
+                    if (option.Id == Model.GeoId)
+                    {
+                        <option value="@option.Id" selected>@option.Label</option>
+                    }
+                    else
+                    {
+                        <option value="@option.Id">@option.Label</option>
+                    }
+                }
+            </select>
+            <input type="hidden" name="mapName" value="@Model.MapName" />
+        </form>
+        @if (Model.GeoId == WorldGeo.Ukraine)
+        {
+            <form method="post" asp-page-handler="SetInlandWater" class="toolbar-form">
+                <label class="toolbar-check">
+                    <input type="checkbox" @(Model.InlandWater ? "checked" : null)
+                           onchange="this.nextElementSibling.value = this.checked; this.form.submit();" />
+                    <input type="hidden" name="enabled" value="@(Model.InlandWater ? "true" : "false")" />
+                    Inland water
+                </label>
+                <input type="hidden" name="mapName" value="@Model.MapName" />
+            </form>
+        }
+        <form method="post" asp-page-handler="SetOutsideBlack" class="toolbar-form">
+            <label class="toolbar-check">
+                <input type="checkbox" @(Model.OutsideBlack ? "checked" : null)
+                       onchange="this.nextElementSibling.value = this.checked; this.form.submit();" />
+                <input type="hidden" name="enabled" value="@(Model.OutsideBlack ? "true" : "false")" />
+                Outside map: black
+            </label>
+            <input type="hidden" name="mapName" value="@Model.MapName" />
+        </form>
+        <a asp-page="/Admin/Settlements">Manage settlements</a>
+        @if (!string.IsNullOrEmpty(Model.Message))
+        {
+            <span class="toolbar-msg @(Model.Saved ? "ok" : null)">@Model.Message</span>
+        }
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/admin-hex-map.js" asp-append-version="true"></script>
+}

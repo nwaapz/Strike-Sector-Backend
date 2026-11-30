@@ -1,0 +1,57 @@
+@page "/admin/players"
+@model PlayersModel
+@{
+    ViewData["Title"] = "Players";
+}
+
+<div class="panel panel-wide">
+    <h1>Players</h1>
+    <p class="hint">World spawn data only (PlayFabId, map cell). Delete removes that row so the player is assigned a new position on next Global Map login. PlayFab accounts are not deleted.</p>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <p class="msg @(Model.Deleted ? "ok" : null)">@Model.Message</p>
+    }
+
+    @if (Model.Players.Count == 0)
+    {
+        <p class="hint">No players have been assigned a map position yet.</p>
+    }
+    else
+    {
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>PlayFab Id</th>
+                    <th>X</th>
+                    <th>Y</th>
+                    <th>Assigned (UTC)</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var player in Model.Players)
+            {
+                <tr>
+                    <td>@(string.IsNullOrWhiteSpace(player.DisplayName) ? "—" : player.DisplayName)</td>
+                    <td class="mono">@player.PlayFabId</td>
+                    <td>@player.X</td>
+                    <td>@player.Y</td>
+                    <td>@player.AssignedAt.UtcDateTime.ToString("u")</td>
+                    <td>
+                        <div class="row-actions">
+                            <a class="btn-secondary" asp-page="/Admin/Map" asp-route-x="@player.X" asp-route-y="@player.Y">Show on map</a>
+                            <form method="post" asp-page-handler="Delete" class="inline-form"
+                                  onsubmit="return confirm('Delete world data for this player? They will spawn at a new cell next login.');">
+                                <input type="hidden" name="playFabId" value="@player.PlayFabId" />
+                                <button type="submit" class="btn-danger">Delete</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
