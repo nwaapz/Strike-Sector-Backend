@@ -33,7 +33,7 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "80:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       Database__ApplyMigrations: "true"
       ConnectionStrings__World: Host=postgres;Port=5432;Database=strike_sector_world;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}

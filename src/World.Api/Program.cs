@@ -68,7 +68,6 @@ app.UseCors("Unity");
 app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapGet("/health", () => Results.Ok());
 app.MapControllers();
 app.MapRazorPages();
 app.MapHub<MapHub>("/hubs/map");
