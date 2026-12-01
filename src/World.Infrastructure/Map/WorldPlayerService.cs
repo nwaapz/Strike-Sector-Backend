@@ -40,10 +40,22 @@ public sealed class WorldPlayerService
         var isNew = player is null;
         if (player is null)
         {
-            var settlement = await _db.Settlements.Include(s => s.Production)
-                .Where(s => s.OwnerPlayFabId == null)
-                .OrderBy(s => s.Id).FirstOrDefaultAsync(cancellationToken)
+            var settings = await _db.PlayerSpawnSettings.FindAsync([1], cancellationToken)
+                ?? throw new InvalidOperationException("Select a starting city in Admin > Player Spawn Settings before admitting new players.");
+            var origin = await _db.Settlements.AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Id == settings.StartingCityId, cancellationToken)
+                ?? throw new InvalidOperationException("The starting city was removed. Select another city in Admin > Player Spawn Settings.");
+            var candidates = await _db.Settlements.AsNoTracking()
+                .Where(s => s.OwnerPlayFabId == null
+                    && !_db.Players.Any(p => p.X == s.X && p.Y == s.Y))
+                .Select(s => new { s.Id, s.X, s.Y }).ToListAsync(cancellationToken);
+            // Hex distance is the BFS depth on the map's six-neighbour grid.
+            // Exhaust each ring before expanding; city gaps do not stop expansion.
+            var next = candidates.OrderBy(s => WorldTerrain.HexDistance(origin.X, origin.Y, s.X, s.Y))
+                .ThenBy(s => s.Id).FirstOrDefault()
                 ?? throw new InvalidOperationException("No bot settlements are available.");
+            var settlement = await _db.Settlements.Include(s => s.Production)
+                .SingleAsync(s => s.Id == next.Id, cancellationToken);
             var now = DateTimeOffset.UtcNow;
             player = new WorldPlayer { PlayFabId = playFabId, DisplayName = name,
                 X = settlement.X, Y = settlement.Y, AssignedAt = now };

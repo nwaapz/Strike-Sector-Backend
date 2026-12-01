@@ -25,11 +25,13 @@ public sealed class WorldDbContext : DbContext
     public DbSet<WorldResourceField> ResourceFields => Set<WorldResourceField>();
     public DbSet<WorldMapResourceField> WorldMapResourceFields => Set<WorldMapResourceField>();
     public DbSet<WorldSettlement> Settlements => Set<WorldSettlement>();
+    public DbSet<PlayerSpawnSettings> PlayerSpawnSettings => Set<PlayerSpawnSettings>();
     public DbSet<CountryPlace> CountryPlaces => Set<CountryPlace>();
     public DbSet<WorldSettlementProduction> SettlementProduction => Set<WorldSettlementProduction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<PlayerSpawnSettings>().Property(s => s.Id).ValueGeneratedNever();
         modelBuilder.Entity<CountryPlace>(entity =>
         {
             entity.HasKey(p => new { p.Country, p.SourceId });

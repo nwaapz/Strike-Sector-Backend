@@ -22,6 +22,14 @@ namespace World.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("StrikeSector.World.Domain.Map.PlayerSpawnSettings", b =>
+                {
+                    b.Property<int>("Id").HasColumnType("integer");
+                    b.Property<Guid>("StartingCityId").HasColumnType("uuid");
+                    b.HasKey("Id");
+                    b.ToTable("PlayerSpawnSettings");
+                });
+
             modelBuilder.Entity("StrikeSector.World.Domain.Map.CountryPlace", b =>
                 {
                     b.Property<string>("Country").HasMaxLength(64).HasColumnType("character varying(64)");

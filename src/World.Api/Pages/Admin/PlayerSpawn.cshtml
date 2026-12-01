@@ -1,0 +1,25 @@
+@page "/admin/player-spawn"
+@model StrikeSector.World.Api.Pages.Admin.PlayerSpawnModel
+@{ ViewData["Title"] = "Player Spawn Settings"; }
+<h1>Player Spawn Settings</h1>
+@if (!string.IsNullOrWhiteSpace(Model.Message))
+{
+    <p role="status">@Model.Message</p>
+}
+<section class="admin-card">
+    <h2>Starting city and outward expansion</h2>
+    <p>The first player receives the starting city if it is available. Further players fill free cities in the nearest hex-distance ring before the server expands to the next ring (BFS). Empty hexes between cities do not prevent expansion.</p>
+    <p>These settings affect new assignments only. Existing players keep their cities. Select a starting city before accepting new players; if it is deleted or replaced by a map load, select a replacement here.</p>
+    <form method="post" class="action-row">
+        <label asp-for="StartingCityId">Starting city</label>
+        <select asp-for="StartingCityId" required>
+            <option value="">Select a city</option>
+            @foreach (var city in Model.Cities)
+            {
+                <option value="@city.Id">@city.Name (@city.X, @city.Y) — @(city.OwnerPlayFabId is null ? "Available" : "Occupied")</option>
+            }
+        </select>
+        <button type="submit" disabled="@(Model.Cities.Count == 0)">Save spawn settings</button>
+    </form>
+    @if (Model.Cities.Count == 0) { <p>Generate settlements first to choose a starting city.</p> }
+</section>
