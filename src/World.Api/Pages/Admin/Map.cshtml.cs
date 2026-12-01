@@ -43,6 +43,7 @@ public sealed class MapModel : PageModel
     public bool OutsideBlack { get; private set; }
     public int MainlandHexes { get; private set; }
     public string PlayersJson { get; private set; } = "[]";
+    public int SettlementCount { get; private set; }
     public string PaintsJson { get; private set; } = "[]";
 
     [BindProperty]
@@ -76,6 +77,7 @@ public sealed class MapModel : PageModel
             MapName = name.Trim();
 
         var settlements = await _db.Settlements.AsNoTracking().ToListAsync(cancellationToken);
+        SettlementCount = settlements.Count;
         PlayersJson = JsonSerializer.Serialize(settlements.Select(s => new
         {
             PlayFabId = s.OwnerPlayFabId ?? s.Id.ToString(),
@@ -83,6 +85,15 @@ public sealed class MapModel : PageModel
             s.X,
             s.Y
         }), JsonOptions);
+    }
+
+    public async Task<IActionResult> OnGetSettlementsAsync(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var settlements = await _db.Settlements.AsNoTracking()
+            .Select(s => new { playFabId = s.OwnerPlayFabId ?? s.Id.ToString(), displayName = s.Name, x = s.X, y = s.Y })
+            .ToListAsync(cancellationToken);
+        return new JsonResult(new { settlements, count = settlements.Count });
     }
 
     public async Task<IActionResult> OnPostSaveAsync(CancellationToken cancellationToken)

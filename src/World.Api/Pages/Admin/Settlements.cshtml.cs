@@ -65,7 +65,7 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
 
     public async Task<IActionResult> OnPostEnforceSpacingAsync(CancellationToken ct)
     {
-        if (NeighbourRadius < 1)
+        if (!ModelState.IsValid || NeighbourRadius < 1)
         {
             Status = "Neighbour radius must be at least 1 hex.";
             return RedirectToPage();

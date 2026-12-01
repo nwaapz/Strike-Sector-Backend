@@ -931,4 +931,34 @@
 
     window.addEventListener("resize", resize);
     resize();
+
+    // Replace the entire marker set so deleted cities disappear from open maps too.
+    let refreshingSettlements = false;
+    async function refreshSettlements() {
+        if (document.hidden || refreshingSettlements) return;
+        refreshingSettlements = true;
+        const status = document.getElementById("hex-map-city-status");
+        try {
+            const response = await fetch("/admin?handler=Settlements", { cache: "no-store" });
+            if (!response.ok) throw new Error("Settlement refresh failed");
+            const data = await response.json();
+            if (!Array.isArray(data.settlements)) throw new Error("Invalid settlement response");
+            occupied.clear();
+            for (const p of data.settlements)
+                occupied.set(`${p.x},${p.y}`, { playFabId: p.playFabId || "", displayName: p.displayName || "" });
+            const count = document.getElementById("hex-map-city-count");
+            if (count) count.textContent = data.count.toLocaleString();
+            if (status) status.textContent = "";
+            draw();
+        } catch {
+            if (status) status.textContent = "City refresh failed; retrying…";
+        } finally {
+            refreshingSettlements = false;
+        }
+    }
+    window.addEventListener("focus", refreshSettlements);
+    window.addEventListener("pageshow", refreshSettlements);
+    document.addEventListener("visibilitychange", refreshSettlements);
+    setInterval(refreshSettlements, 3000);
+    refreshSettlements();
 })();

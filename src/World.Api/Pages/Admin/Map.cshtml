@@ -20,6 +20,7 @@
                 data-inland-water="@(Model.InlandWater ? "true" : "false")"
                 data-outside-black="@(Model.OutsideBlack ? "true" : "false")"></canvas>
         <p class="hex-map-hud">Mainland <span id="hex-map-mainland">@Model.MainlandHexes.ToString("N0")</span> · Hold P and click to toggle land/water · Hold P+Alt and click to paint void/black · Drag to pan · Scroll to zoom · <span id="hex-map-origin"></span></p>
+        <p class="hex-map-hud">Cities <span id="hex-map-city-count">@Model.SettlementCount.ToString("N0")</span> <span id="hex-map-city-status" role="status"></span></p>
         @Html.AntiForgeryToken()
         <script type="application/json" id="hex-map-players">@Html.Raw(Model.PlayersJson)</script>
         <script type="application/json" id="hex-map-paints">@Html.Raw(Model.PaintsJson)</script>
