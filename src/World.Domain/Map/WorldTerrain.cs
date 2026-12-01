@@ -184,6 +184,16 @@ public static class WorldTerrain
     private static readonly (int Dx, int Dy)[] EvenQOddCol =
         [(1, 1), (1, 0), (0, -1), (-1, 0), (-1, 1), (0, 1)];
 
+    public static int HexDistance(int x1, int y1, int x2, int y2)
+    {
+        // Convert the map's even-q offset coordinates to cube coordinates.
+        var z1 = y1 - (x1 - (x1 & 1)) / 2;
+        var z2 = y2 - (x2 - (x2 & 1)) / 2;
+        var cubeY1 = -x1 - z1;
+        var cubeY2 = -x2 - z2;
+        return Math.Max(Math.Abs(x1 - x2), Math.Max(Math.Abs(cubeY1 - cubeY2), Math.Abs(z1 - z2)));
+    }
+
     public static void ToLonLat(int x, int y, WorldBounds bounds, out float lon, out float lat)
     {
         var dx = Math.Max(1, bounds.MaxX - bounds.MinX);

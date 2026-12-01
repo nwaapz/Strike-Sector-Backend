@@ -21,6 +21,18 @@
     <small>Currently @Model.Count exist. The target is the final total, not the number to add.</small>
 </section>
 <section class="admin-card">
+    <h2>Enforce settlement spacing</h2>
+    <p>Randomly keep settlements and remove every conflicting settlement within the selected inclusive hex radius. Terrain, players, imported places, and saved map snapshots are unchanged.</p>
+    <p>This action is blocked while any settlement belongs to a player. Refresh open maps after applying it; loading an older saved map can restore removed settlements.</p>
+    <form method="post" asp-page-handler="EnforceSpacing" class="action-row"
+          onsubmit="return confirm('Remove settlements that are too close together? The server will randomly choose which settlements remain.');">
+        <label asp-for="NeighbourRadius">Free neighbour radius</label>
+        <input asp-for="NeighbourRadius" type="number" min="1" required />
+        <button type="submit" disabled="@(Model.Count < 2)">Enforce spacing</button>
+    </form>
+    <small>A value of 1 clears the six adjacent hexes around every surviving settlement.</small>
+</section>
+<section class="admin-card">
     <h2>Clear generated settlements</h2>
     <p>Remove all settlements and their production settings from the active game map. Imported country locations stay on the server so you can generate places again. Terrain and saved map snapshots are preserved.</p>
     <p>Clearing is blocked while any settlement belongs to a player. New players cannot join until settlements are generated again. Refresh open maps after clearing; loading an older saved map can restore its settlements.</p>

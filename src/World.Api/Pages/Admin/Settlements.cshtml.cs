@@ -14,6 +14,7 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
     WorldTerrainPaintService paintService, IHttpClientFactory httpClientFactory) : PageModel
 {
     [BindProperty] public int TargetCount { get; set; } = 100;
+    [BindProperty] public int NeighbourRadius { get; set; } = 1;
     [BindProperty] public string? Places { get; set; }
     public int Count { get; private set; }
     public int AvailableToBuild { get; private set; }
@@ -59,6 +60,52 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
         var removed = await db.Settlements.ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
         Status = $"Cleared {removed} settlements and their production settings. Imported location data is preserved.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostEnforceSpacingAsync(CancellationToken ct)
+    {
+        if (NeighbourRadius < 1)
+        {
+            Status = "Neighbour radius must be at least 1 hex.";
+            return RedirectToPage();
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await WorldResourceProductionProcessor.LockWorldAsync(db, ct);
+        var settlements = await db.Settlements.ToListAsync(ct);
+        if (settlements.Any(s => s.OwnerPlayFabId != null))
+        {
+            Status = "Cannot enforce settlement spacing while players own settlements. Remove their assignments through Players first, then try again.";
+            return RedirectToPage();
+        }
+
+        // Shuffle so the server randomly decides which settlement survives each conflict.
+        for (var i = settlements.Count - 1; i > 0; i--)
+        {
+            var swapIndex = Random.Shared.Next(i + 1);
+            (settlements[i], settlements[swapIndex]) = (settlements[swapIndex], settlements[i]);
+        }
+
+        var kept = new List<WorldSettlement>(settlements.Count);
+        var removed = new List<WorldSettlement>();
+        foreach (var settlement in settlements)
+        {
+            if (kept.Any(other => WorldTerrain.HexDistance(
+                    settlement.X, settlement.Y, other.X, other.Y) <= NeighbourRadius))
+            {
+                removed.Add(settlement);
+            }
+            else
+            {
+                kept.Add(settlement);
+            }
+        }
+
+        db.Settlements.RemoveRange(removed);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        Status = $"Removed {removed.Count} settlements and kept {kept.Count}. Remaining settlements are more than {NeighbourRadius} hexes apart.";
         return RedirectToPage();
     }
 
