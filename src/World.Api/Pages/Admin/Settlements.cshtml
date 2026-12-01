@@ -22,6 +22,14 @@
 </section>
 <section class="admin-card">
     <h2>Enforce settlement spacing</h2>
+    @if (!string.IsNullOrWhiteSpace(Model.SpacingReport))
+    {
+        <div class="admin-card" role="status" aria-live="polite">
+            <strong>Spacing operation report</strong>
+            <p>@Model.SpacingReport</p>
+            <a asp-page="/Admin/Map">Check cities in World Builder</a>
+        </div>
+    }
     <p>Randomly keep settlements and remove every conflicting settlement within the selected inclusive hex radius. Terrain, players, imported places, and saved map snapshots are unchanged.</p>
     <p>This action is blocked while any settlement belongs to a player. Refresh open maps after applying it; loading an older saved map can restore removed settlements.</p>
     <form method="post" asp-page-handler="EnforceSpacing" class="action-row"

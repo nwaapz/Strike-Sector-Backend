@@ -11,7 +11,8 @@ using StrikeSector.World.Infrastructure.Persistence;
 namespace StrikeSector.World.Api.Pages.Admin;
 
 public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService boundsService,
-    WorldTerrainPaintService paintService, IHttpClientFactory httpClientFactory) : PageModel
+    WorldTerrainPaintService paintService, IHttpClientFactory httpClientFactory,
+    ILogger<SettlementsModel> logger) : PageModel
 {
     [BindProperty] public int TargetCount { get; set; } = 100;
     [BindProperty] public int NeighbourRadius { get; set; } = 1;
@@ -28,6 +29,13 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
     [BindProperty(SupportsGet = true)] public int PageSize { get; set; } = 25;
     public int TotalPages { get; private set; }
     [TempData] public string? Status { get; set; }
+    [TempData] public string? SpacingReport { get; set; }
+
+    private void ReportSpacing(string message)
+    {
+        SpacingReport = $"{DateTimeOffset.UtcNow:u} — {message}";
+        logger.LogInformation("Settlement spacing: {Report}", SpacingReport);
+    }
     public IReadOnlyList<WorldSettlement> Settlements { get; private set; } = [];
     public IReadOnlyList<StrikeSector.World.Domain.Economy.WorldResourceDefinition> Resources { get; private set; } = [];
 
@@ -68,6 +76,9 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
         if (!ModelState.IsValid || NeighbourRadius < 1)
         {
             Status = "Neighbour radius must be at least 1 hex.";
+            var errors = string.Join("; ", ModelState.Where(p => p.Value?.Errors.Count > 0)
+                .Select(p => $"{p.Key}: invalid value"));
+            ReportSpacing($"REJECTED. Radius: {NeighbourRadius}. No changes made. {Status} {errors}");
             return RedirectToPage();
         }
 
@@ -77,6 +88,7 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
         if (settlements.Any(s => s.OwnerPlayFabId != null))
         {
             Status = "Cannot enforce settlement spacing while players own settlements. Remove their assignments through Players first, then try again.";
+            ReportSpacing($"BLOCKED. Radius: {NeighbourRadius}. Before: {settlements.Count}. Removed: 0. After: {settlements.Count}. Player-owned cities: {settlements.Count(s => s.OwnerPlayFabId != null)}. {Status}");
             return RedirectToPage();
         }
 
@@ -104,7 +116,18 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
 
         db.Settlements.RemoveRange(removed);
         await db.SaveChangesAsync(ct);
+        // Verify the stored rows, rather than reporting only the planned survivor list.
+        var remaining = await db.Settlements.AsNoTracking().ToListAsync(ct);
+        long conflicts = 0;
+        for (var i = 0; i < remaining.Count; i++)
+        for (var j = i + 1; j < remaining.Count; j++)
+            if (WorldTerrain.HexDistance(remaining[i].X, remaining[i].Y,
+                    remaining[j].X, remaining[j].Y) <= NeighbourRadius)
+                conflicts++;
         await transaction.CommitAsync(ct);
+        ReportSpacing($"COMPLETED. Radius: {NeighbourRadius}. Before: {settlements.Count}. Removed: {settlements.Count - remaining.Count}. After (database): {remaining.Count}. Remaining conflicting pairs: {conflicts}. "
+            + "World Builder should show the same city count after its next refresh. "
+            + "Removed sample: " + (removed.Count == 0 ? "none" : string.Join(", ", removed.Take(10).Select(s => $"{s.Name} ({s.X},{s.Y})"))));
         Status = $"Removed {removed.Count} settlements and kept {kept.Count}. Remaining settlements are more than {NeighbourRadius} hexes apart.";
         return RedirectToPage();
     }
