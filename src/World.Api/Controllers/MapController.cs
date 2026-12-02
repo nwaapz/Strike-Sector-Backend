@@ -54,6 +54,32 @@ public sealed class MapController : ControllerBase
         return Ok(new WorldBoundsDto(bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY));
     }
 
+    [HttpGet("cities/{cityId:guid}/attack-duration")]
+    public async Task<IActionResult> GetAttackDuration(Guid cityId,
+        [FromServices] IConfiguration configuration, CancellationToken cancellationToken)
+    {
+        var playerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(playerId))
+            return Unauthorized();
+        var player = await _db.Players.AsNoTracking()
+            .SingleOrDefaultAsync(p => p.PlayFabId == playerId, cancellationToken);
+        if (player is null)
+            return Conflict("Load your city before requesting travel time.");
+        var city = await _db.Settlements.AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == cityId, cancellationToken);
+        if (city is null)
+            return NotFound("City no longer exists.");
+        if (city.OwnerPlayFabId == playerId || (city.X == player.X && city.Y == player.Y))
+            return BadRequest("You cannot attack your own city.");
+
+        int secondsPerHex = configuration.GetValue<int>("Travel:SecondsPerHex", 60);
+        if (secondsPerHex <= 0)
+            return Problem("Travel:SecondsPerHex must be positive.");
+        int distance = StrikeSector.World.Domain.Map.WorldTerrain.HexDistance(player.X, player.Y, city.X, city.Y);
+        return Ok(new { cityId = city.Id, distanceHexes = distance,
+            durationSeconds = (long)distance * secondsPerHex });
+    }
+
     [HttpGet("viewport")]
     public async Task<ActionResult<MapViewportDto>> GetViewport(
         [FromQuery] int minX,
