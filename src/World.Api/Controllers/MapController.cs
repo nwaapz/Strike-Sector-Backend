@@ -72,7 +72,10 @@ public sealed class MapController : ControllerBase
         if (city.OwnerPlayFabId == playerId || (city.X == player.X && city.Y == player.Y))
             return BadRequest("You cannot attack your own city.");
 
-        int secondsPerHex = configuration.GetValue<int>("Travel:SecondsPerHex", 60);
+        int secondsPerHex = await _db.TravelSettings.AsNoTracking()
+            .Where(s => s.Id == 1).Select(s => (int?)s.SecondsPerHex)
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? configuration.GetValue<int>("Travel:SecondsPerHex", 60);
         if (secondsPerHex <= 0)
             return Problem("Travel:SecondsPerHex must be positive.");
         int distance = StrikeSector.World.Domain.Map.WorldTerrain.HexDistance(player.X, player.Y, city.X, city.Y);

@@ -43,6 +43,14 @@
         <button type="submit">Save bounds</button>
     </form>
     <p class="hint">Mainland hexes (excluding islands): @Model.MainlandHexes.ToString("N0")</p>
+    <h2 class="setup-subhead">Travel duration</h2>
+    <p class="hint">Travel time equals hex distance multiplied by this value.</p>
+    <form method="post" asp-page-handler="Travel">
+        <label asp-for="SecondsPerHex">Travel duration per hex (seconds)</label>
+        <input asp-for="SecondsPerHex" type="number" min="1" max="2147483647" step="1" required />
+        <span asp-validation-for="SecondsPerHex" class="msg"></span>
+        <button type="submit">Save travel duration</button>
+    </form>
     @if (!string.IsNullOrEmpty(Model.Message))
     {
         <p class="msg @(Model.Saved ? "ok" : null)">@Model.Message</p>
