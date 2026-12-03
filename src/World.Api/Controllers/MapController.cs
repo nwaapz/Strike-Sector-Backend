@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using StrikeSector.World.Domain.Auth;
 using StrikeSector.World.Domain.Contracts;
+using StrikeSector.World.Domain.Map;
 using StrikeSector.World.Infrastructure.Map;
 using StrikeSector.World.Infrastructure.Persistence;
 
@@ -17,12 +18,15 @@ public sealed class MapController : ControllerBase
     private readonly WorldDbContext _db;
     private readonly WorldBoundsService _bounds;
     private readonly WorldPlayerService _players;
+    private readonly WorldTerrainPaintService _paint;
 
-    public MapController(WorldDbContext db, WorldBoundsService bounds, WorldPlayerService players)
+    public MapController(WorldDbContext db, WorldBoundsService bounds, WorldPlayerService players,
+        WorldTerrainPaintService paint)
     {
         _db = db;
         _bounds = bounds;
         _players = players;
+        _paint = paint;
     }
 
     [HttpGet("player-position")]
@@ -136,10 +140,65 @@ public sealed class MapController : ControllerBase
         var ids = request.Units.Where(u => u.Amount > 0).Select(u => u.UnitId).Distinct().ToList();
         var units = await _db.ClanUnits.AsNoTracking().Where(u => u.ClanId == clan.Id && ids.Contains(u.Id)).ToListAsync(cancellationToken);
         if (units.Count != ids.Count) return BadRequest("The deck contains an invalid unit for this clan.");
-        int distance = StrikeSector.World.Domain.Map.WorldTerrain.HexDistance(player.X, player.Y, city.X, city.Y);
+        var bounds = await _bounds.GetAsync(cancellationToken);
+        var paint = await _paint.GetMapAsync(cancellationToken);
+        bool allAir = units.All(u => u.IsAir && !u.IsGround && !u.IsWater);
+        int distance = allAir
+            ? StrikeSector.World.Domain.Map.WorldTerrain.HexDistance(player.X, player.Y, city.X, city.Y)
+            : FindRouteLength(player.X, player.Y, city.X, city.Y, bounds, paint,
+                units.All(u => u.IsAir || u.IsGround), units.All(u => u.IsAir || u.IsWater));
+        if (distance < 0)
+            return Conflict("No valid route exists for the selected units.");
         var slowest = units.OrderByDescending(u => u.InitialSecondsPerHex).First();
         return Ok(new { cityId, distanceHexes = distance, slowestUnitId = slowest.Id,
+            routeLengthHexes = distance,
             durationSeconds = (long)Math.Ceiling(distance * slowest.InitialSecondsPerHex) });
+    }
+
+    private static int FindRouteLength(int startX, int startY, int targetX, int targetY,
+        WorldBounds bounds, IReadOnlyDictionary<(int X, int Y), TerrainPaintKind> paint,
+        bool canAllLand, bool canAllWater)
+    {
+        if (!CanEnter(startX, startY, bounds, paint, canAllLand, canAllWater) ||
+            !CanEnter(targetX, targetY, bounds, paint, canAllLand, canAllWater))
+            return -1;
+
+        var start = (X: startX, Y: startY);
+        var target = (X: targetX, Y: targetY);
+        var distances = new Dictionary<(int X, int Y), int> { [start] = 0 };
+        var queue = new Queue<(int X, int Y)>();
+        queue.Enqueue(start);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (current == target)
+                return distances[current];
+            foreach (var next in Neighbors(current.X, current.Y))
+            {
+                if (next.X < bounds.MinX || next.X > bounds.MaxX || next.Y < bounds.MinY || next.Y > bounds.MaxY ||
+                    distances.ContainsKey(next) || !CanEnter(next.X, next.Y, bounds, paint, canAllLand, canAllWater))
+                    continue;
+                distances[next] = distances[current] + 1;
+                queue.Enqueue(next);
+            }
+        }
+        return -1;
+    }
+
+    private static bool CanEnter(int x, int y, WorldBounds bounds,
+        IReadOnlyDictionary<(int X, int Y), TerrainPaintKind> paint, bool canAllLand, bool canAllWater)
+    {
+        bool land = WorldTerrain.IsLand(x, y, bounds, paint);
+        return land ? canAllLand : canAllWater;
+    }
+
+    private static IEnumerable<(int X, int Y)> Neighbors(int x, int y)
+    {
+        var offsets = (x & 1) == 0
+            ? new[] { (Dx: 1, Dy: 0), (Dx: 1, Dy: -1), (Dx: 0, Dy: -1), (Dx: -1, Dy: -1), (Dx: -1, Dy: 0), (Dx: 0, Dy: 1) }
+            : new[] { (Dx: 1, Dy: 1), (Dx: 1, Dy: 0), (Dx: 0, Dy: -1), (Dx: -1, Dy: 0), (Dx: -1, Dy: 1), (Dx: 0, Dy: 1) };
+        for (int i = 0; i < offsets.Length; i++)
+            yield return (x + offsets[i].Dx, y + offsets[i].Dy);
     }
 
     public sealed class AttackPreviewRequest
