@@ -83,6 +83,76 @@ public sealed class MapController : ControllerBase
             durationSeconds = (long)distance * secondsPerHex });
     }
 
+    [HttpGet("unit-catalog")]
+    public async Task<IActionResult> GetUnitCatalog([FromQuery] string clanName, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(clanName))
+            return BadRequest("A player clan is required.");
+        var clan = await _db.UnitClans.AsNoTracking().Include(c => c.Units)
+            .SingleOrDefaultAsync(c => c.Name.ToLower() == clanName.Trim().ToLower(), cancellationToken);
+        if (clan is null)
+            return NotFound("Player clan is not configured on the server.");
+        return Ok(new UnitCatalogDto
+        {
+            ClanId = clan.Id, ClanName = clan.Name,
+            Units = clan.Units.OrderBy(u => u.Id).Select(u => new UnitCatalogEntryDto
+            {
+                Id = u.Id, SecondsPerHex = u.InitialSecondsPerHex,
+                IsAir = u.IsAir, IsGround = u.IsGround, IsWater = u.IsWater
+            }).ToList()
+        });
+    }
+
+    private sealed class UnitCatalogDto
+    {
+        public Guid ClanId { get; init; }
+        public string ClanName { get; init; } = string.Empty;
+        public List<UnitCatalogEntryDto> Units { get; init; } = [];
+    }
+
+    private sealed class UnitCatalogEntryDto
+    {
+        public string Id { get; init; } = string.Empty;
+        public decimal SecondsPerHex { get; init; }
+        public bool IsAir { get; init; }
+        public bool IsGround { get; init; }
+        public bool IsWater { get; init; }
+    }
+
+    [HttpPost("cities/{cityId:guid}/attack-preview")]
+    public async Task<IActionResult> PreviewAttack(Guid cityId, [FromQuery] string clanName,
+        [FromBody] AttackPreviewRequest request, CancellationToken cancellationToken)
+    {
+        var playerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(playerId)) return Unauthorized();
+        if (string.IsNullOrWhiteSpace(clanName) || request?.Units is null || request.Units.Count == 0)
+            return BadRequest("Select at least one unit.");
+        var player = await _db.Players.AsNoTracking().SingleOrDefaultAsync(p => p.PlayFabId == playerId, cancellationToken);
+        var city = await _db.Settlements.AsNoTracking().SingleOrDefaultAsync(s => s.Id == cityId, cancellationToken);
+        if (player is null || city is null) return NotFound("Player or target city no longer exists.");
+        if (city.OwnerPlayFabId == playerId || (city.X == player.X && city.Y == player.Y)) return BadRequest("You cannot attack your own city.");
+        var clan = await _db.UnitClans.AsNoTracking().SingleOrDefaultAsync(c => c.Name.ToLower() == clanName.Trim().ToLower(), cancellationToken);
+        if (clan is null) return NotFound("Player clan is not configured on the server.");
+        var ids = request.Units.Where(u => u.Amount > 0).Select(u => u.UnitId).Distinct().ToList();
+        var units = await _db.ClanUnits.AsNoTracking().Where(u => u.ClanId == clan.Id && ids.Contains(u.Id)).ToListAsync(cancellationToken);
+        if (units.Count != ids.Count) return BadRequest("The deck contains an invalid unit for this clan.");
+        int distance = StrikeSector.World.Domain.Map.WorldTerrain.HexDistance(player.X, player.Y, city.X, city.Y);
+        var slowest = units.OrderByDescending(u => u.InitialSecondsPerHex).First();
+        return Ok(new { cityId, distanceHexes = distance, slowestUnitId = slowest.Id,
+            durationSeconds = (long)Math.Ceiling(distance * slowest.InitialSecondsPerHex) });
+    }
+
+    public sealed class AttackPreviewRequest
+    {
+        public List<AttackPreviewUnit> Units { get; init; } = [];
+    }
+
+    public sealed class AttackPreviewUnit
+    {
+        public string UnitId { get; init; } = string.Empty;
+        public int Amount { get; init; }
+    }
+
     [HttpGet("viewport")]
     public async Task<ActionResult<MapViewportDto>> GetViewport(
         [FromQuery] int minX,
