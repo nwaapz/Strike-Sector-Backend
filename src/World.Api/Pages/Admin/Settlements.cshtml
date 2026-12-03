@@ -67,10 +67,8 @@
                             <form method="post" asp-page-handler="Rate">
                                 <input type="hidden" name="settlementId" value="@settlement.Id" />
                                 <input type="hidden" name="resourceId" value="@resource.Id" />
-                                <label>@resource.Name <input name="amount" aria-label="@resource.Name amount" type="number" min="0" value="@(rate?.AmountPerTick ?? 0)" required /></label>
-                                <span>per</span>
-                                <input name="intervalSeconds" aria-label="@resource.Name interval seconds" type="number" min="1" value="@(rate?.IntervalSeconds ?? 60)" required />
-                                <span>seconds</span>
+                                <label>@resource.Name <input name="amount" aria-label="@resource.Name amount" type="number" min="0" value="@(rate?.AmountPerTick ?? resource.ProductionAmountPerTick)" required /></label>
+                                <span>per global tick (@(resource.ProductionIntervalSeconds > 0 ? $"{resource.ProductionIntervalSeconds} seconds" : "disabled"))</span>
                                 <button type="submit">Save</button>
                             </form>
                         }
@@ -83,7 +81,7 @@
                     @foreach (var resource in Model.Resources)
                     {
                         var rate = settlement.Production.FirstOrDefault(p => p.ResourceDefinitionId == resource.Id);
-                        if (rate is not null) { <div>@resource.Name: @rate.AmountPerTick / @rate.IntervalSeconds sec</div> }
+                        <div>@resource.Name: @(rate?.AmountPerTick ?? resource.ProductionAmountPerTick) per global tick (@(resource.ProductionIntervalSeconds > 0 ? $"{resource.ProductionIntervalSeconds} seconds" : "disabled"))</div>
                     }
                 }
             </td>

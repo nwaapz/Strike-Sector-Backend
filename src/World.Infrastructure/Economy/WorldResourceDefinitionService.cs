@@ -147,6 +147,8 @@ public sealed class WorldResourceDefinitionService
         }
 
         var ids = rows.Select(r => r.Id).Distinct().ToList();
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+        await WorldResourceProductionProcessor.LockWorldAsync(_db, cancellationToken);
         var defs = await _db.ResourceDefinitions
             .Where(r => ids.Contains(r.Id))
             .ToListAsync(cancellationToken);
@@ -154,9 +156,18 @@ public sealed class WorldResourceDefinitionService
             return (false, "Resource not found.");
 
         var byId = defs.ToDictionary(d => d.Id);
+        var now = DateTimeOffset.UtcNow;
+        // Settle elapsed ticks at the old rate before changing any global intervals.
+        var affected = await WorldResourceProductionProcessor.CreditDueAsync(_db, now, cancellationToken);
         foreach (var row in rows)
         {
             var def = byId[row.Id];
+            if (def.ProductionIntervalSeconds != row.IntervalSeconds)
+            {
+                // Start a fresh interval; disabled time must never become backdated income.
+                await _db.SettlementProduction.Where(p => p.ResourceDefinitionId == row.Id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.CreditedThrough, now), cancellationToken);
+            }
             def.ProductionIntervalSeconds = row.IntervalSeconds;
             def.ProductionAmountPerTick = row.AmountPerTick;
             if (row.IntervalSeconds == 0)
@@ -164,6 +175,8 @@ public sealed class WorldResourceDefinitionService
         }
 
         await _db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        await _cache.RemoveManyAsync(affected.Select(WorldCacheKeys.Wallet), cancellationToken);
         await InvalidateCatalogAsync(cancellationToken);
         return (true, null);
     }

@@ -16,6 +16,7 @@ public sealed class WorldSettlementProduction
     public Guid SettlementId { get; set; }
     public Guid ResourceDefinitionId { get; set; }
     public int AmountPerTick { get; set; }
+    // Kept for saved-map/database compatibility. Runtime timing comes from the resource definition.
     public int IntervalSeconds { get; set; }
     public DateTimeOffset? CreditedThrough { get; set; }
 }

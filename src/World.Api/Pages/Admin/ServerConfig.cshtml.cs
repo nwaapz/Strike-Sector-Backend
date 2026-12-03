@@ -32,6 +32,12 @@ public sealed class ServerConfigModel : PageModel
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
+        if (!ModelState.IsValid)
+        {
+            Saved = false;
+            Message = "Enter valid whole numbers for production settings.";
+            return RedirectToPage();
+        }
         var payload = Rows
             .Select(r => (r.Id, r.ProductionIntervalSeconds, r.ProductionAmountPerTick))
             .ToList();

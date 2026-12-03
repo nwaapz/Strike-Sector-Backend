@@ -14,9 +14,10 @@ public sealed class WorldResourceDefinition
     /// <summary>World Builder hotkey, 1–9. Null means this resource cannot be painted.</summary>
     public int? PaintDigit { get; set; }
 
-    /// <summary>Seconds between HQ grants. 0 disables production for this resource.</summary>
+    /// <summary>Global interval for this resource across all cities. 0 pauses production.</summary>
     public int ProductionIntervalSeconds { get; set; }
 
+    /// <summary>Starting city production; existing city amounts and upgrades are independent.</summary>
     public int ProductionAmountPerTick { get; set; } = 1;
 
     /// <summary>Last grant time. Null means the clock has not been armed yet.</summary>

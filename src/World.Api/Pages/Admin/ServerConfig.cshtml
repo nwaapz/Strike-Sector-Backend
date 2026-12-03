@@ -6,7 +6,7 @@
 
 <div class="panel panel-wide">
     <h1>Server Config</h1>
-    <p class="hint">Headquarters grants these amounts to every player wallet on each resource’s own timer. Seconds per tick of 0 turns that resource off. World.Api pushes wallet updates over the map hub.</p>
+    <p class="hint">Each resource's tick interval applies to all cities. The starting amount seeds new city production; changing it does not overwrite existing city amounts or upgrades. Seconds per tick of 0 pauses that resource. Initial wallet balances are set in Players Config.</p>
 
     @if (!string.IsNullOrEmpty(Model.Message))
     {
@@ -25,8 +25,8 @@
                     <tr>
                         <th>Icon</th>
                         <th>Name</th>
-                        <th>Seconds per tick</th>
-                        <th>HQ amount each tick</th>
+                        <th>Global seconds per tick</th>
+                        <th>Starting city amount per tick</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -51,7 +51,7 @@
                         </td>
                         <td>
                             <input asp-for="Rows[i].ProductionAmountPerTick" type="number" min="0" step="1"
-                                   title="How many of this resource Headquarters produces each tick" />
+                                   title="Initial production per tick for new cities; existing cities keep their current amount" />
                         </td>
                     </tr>
                 }

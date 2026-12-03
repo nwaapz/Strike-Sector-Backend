@@ -174,16 +174,17 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
     }
 
     public async Task<IActionResult> OnPostRateAsync(Guid settlementId, Guid resourceId,
-        int amount, int intervalSeconds, CancellationToken ct)
+        int amount, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await WorldResourceProductionProcessor.LockWorldAsync(db, ct);
         var settlement = await db.Settlements.Include(s => s.Production)
             .SingleOrDefaultAsync(s => s.Id == settlementId, ct);
-        if (!ModelState.IsValid || amount < 0 || intervalSeconds <= 0 || settlement is null
+        var resource = await db.ResourceDefinitions.AsNoTracking().SingleOrDefaultAsync(r => r.Id == resourceId, ct);
+        if (!ModelState.IsValid || amount < 0 || settlement is null
             || settlement.OwnerPlayFabId is not null
-            || !await db.ResourceDefinitions.AnyAsync(r => r.Id == resourceId, ct))
-            return BadRequest("Choose a bot settlement, a valid resource, a nonnegative amount and a positive interval.");
+            || resource is null)
+            return BadRequest("Choose a bot settlement, a valid resource and a nonnegative amount.");
 
         var rate = settlement.Production.SingleOrDefault(p => p.ResourceDefinitionId == resourceId);
         if (rate is null)
@@ -192,7 +193,7 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
             db.SettlementProduction.Add(rate);
         }
         rate.AmountPerTick = amount;
-        rate.IntervalSeconds = intervalSeconds;
+        rate.IntervalSeconds = Math.Max(1, resource.ProductionIntervalSeconds);
         rate.CreditedThrough = null;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -257,14 +258,14 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
                 names.Add(name);
             }
             var settlement = new WorldSettlement { Id = Guid.NewGuid(), Name = name, X = cell.X, Y = cell.Y };
-            foreach (var rate in rates.Where(r => r.ProductionIntervalSeconds > 0))
+            foreach (var rate in rates)
             {
                 var amount = rate.ProductionAmountPerTick;
                 settlement.Production.Add(new WorldSettlementProduction
                 {
                     ResourceDefinitionId = rate.Id,
-                    IntervalSeconds = rate.ProductionIntervalSeconds,
-                    AmountPerTick = amount > 0 && amount < int.MaxValue ? amount + Random.Shared.Next(2) : amount
+                    IntervalSeconds = Math.Max(1, rate.ProductionIntervalSeconds),
+                    AmountPerTick = amount
                 });
             }
             db.Settlements.Add(settlement);
@@ -324,7 +325,7 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
         if (needed > cells.Count || places.Count == 0) return (false, $"Available to build {Math.Min(cells.Count, places.Count)} settlements from {places.Count} mapped places.");
         var names = existing.Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var rates = await db.ResourceDefinitions.AsNoTracking()
-            .Where(r => r.ProductionIntervalSeconds > 0 && r.ProductionAmountPerTick > 0).ToListAsync(ct);
+            .ToListAsync(ct);
         foreach (var place in places.OrderBy(p => p.Name))
         {
             if (needed == 0) break;
@@ -341,7 +342,7 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
                 {
                     ResourceDefinitionId = resource.Id,
                     AmountPerTick = resource.ProductionAmountPerTick,
-                    IntervalSeconds = resource.ProductionIntervalSeconds
+                    IntervalSeconds = Math.Max(1, resource.ProductionIntervalSeconds)
                 });
             db.Settlements.Add(settlement);
             needed--;
@@ -375,7 +376,7 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
             WorldTerrain.ToLonLat(x, y, bounds, out var lon, out var lat); cells.Add((x, y, lon, lat));
         }
         if (needed > cells.Count) return (false, $"The map has only {cells.Count} free land slots.");
-        var rates = await db.ResourceDefinitions.AsNoTracking().Where(r => r.ProductionIntervalSeconds > 0 && r.ProductionAmountPerTick > 0).ToListAsync(ct);
+        var rates = await db.ResourceDefinitions.AsNoTracking().ToListAsync(ct);
         var sourceIndex = 0;
         while (needed-- > 0 && places.Count > 0)
         {
@@ -383,7 +384,7 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
             var cell = cells.MinBy(c => Distance(c.Lon, c.Lat, (float)place.Longitude, (float)place.Latitude));
             cells.Remove(cell);
             var settlement = new WorldSettlement { Id = Guid.NewGuid(), Name = place.Name, X = cell.X, Y = cell.Y };
-            foreach (var resource in rates) settlement.Production.Add(new WorldSettlementProduction { ResourceDefinitionId = resource.Id, AmountPerTick = resource.ProductionAmountPerTick, IntervalSeconds = resource.ProductionIntervalSeconds });
+            foreach (var resource in rates) settlement.Production.Add(new WorldSettlementProduction { ResourceDefinitionId = resource.Id, AmountPerTick = resource.ProductionAmountPerTick, IntervalSeconds = Math.Max(1, resource.ProductionIntervalSeconds) });
             db.Settlements.Add(settlement);
         }
         await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
