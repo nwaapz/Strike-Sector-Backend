@@ -28,14 +28,20 @@
 .unit-clan-column {
     flex: 0 0 25%;
     min-width: 0;
-    min-height: 240px;
+    min-height: max(420px, 65vh);
     padding: 20px;
-    background: var(--panel);
-    border: 1px solid var(--border);
+    background: #202c3d;
+    border: 2px solid #45658c;
     border-radius: 10px;
     overflow-wrap: anywhere;
 }
-.unit-clan-column h2 { margin-top: 0; }
+.unit-clan-column h2 {
+    margin: -20px -20px 20px;
+    padding: 18px 20px;
+    background: #2b3d55;
+    border-bottom: 1px solid #45658c;
+    border-radius: 8px 8px 0 0;
+}
 
 html, body {
     height: 100%;
