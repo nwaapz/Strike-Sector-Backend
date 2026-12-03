@@ -54,7 +54,7 @@ public sealed class WorldPlayerService
             var next = candidates.OrderBy(s => WorldTerrain.HexDistance(origin.X, origin.Y, s.X, s.Y))
                 .ThenBy(s => s.Id).FirstOrDefault()
                 ?? throw new InvalidOperationException("No bot settlements are available.");
-            var settlement = await _db.Settlements.Include(s => s.Production)
+            var settlement = await _db.Settlements
                 .SingleAsync(s => s.Id == next.Id, cancellationToken);
             var now = DateTimeOffset.UtcNow;
             player = new WorldPlayer { PlayFabId = playFabId, DisplayName = name,
@@ -62,8 +62,7 @@ public sealed class WorldPlayerService
             _db.Players.Add(player);
             settlement.OwnerPlayFabId = playFabId;
             settlement.ProductionStartedAt = now;
-            foreach (var rate in settlement.Production)
-                rate.CreditedThrough = now;
+            await InitializeNewPlayerProductionAsync(_db, settlement.Id, now, cancellationToken);
         }
         else if (name.Length > 0)
         {
@@ -76,6 +75,22 @@ public sealed class WorldPlayerService
         await _cache.RemoveAsync(WorldCacheKeys.Wallet(playFabId), cancellationToken);
         return (player, isNew);
     }
+
+    // Called only for a newly created player, inside the locked assignment transaction.
+    // Reusing a previously owned city must not inherit its old owner's production upgrades.
+    internal static Task<int> InitializeNewPlayerProductionAsync(WorldDbContext db, Guid settlementId,
+        DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "SettlementProduction"
+                ("SettlementId", "ResourceDefinitionId", "AmountPerTick", "IntervalSeconds", "CreditedThrough")
+            SELECT {settlementId}, r."Id", r."ProductionAmountPerTick",
+                   GREATEST(1, r."ProductionIntervalSeconds"), {now}
+            FROM "ResourceDefinitions" r
+            ON CONFLICT ("SettlementId", "ResourceDefinitionId") DO UPDATE
+            SET "AmountPerTick" = EXCLUDED."AmountPerTick",
+                "IntervalSeconds" = EXCLUDED."IntervalSeconds",
+                "CreditedThrough" = EXCLUDED."CreditedThrough"
+            """, cancellationToken);
 
     public async Task<List<WorldPlayerResourceDto>> ListWalletAsync(
         string playFabId,
