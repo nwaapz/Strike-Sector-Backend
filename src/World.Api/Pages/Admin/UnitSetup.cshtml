@@ -1,0 +1,38 @@
+@page "/admin/unit-setup"
+@using StrikeSector.World.Domain.Team
+@model UnitSetupModel
+@{
+    ViewData["Title"] = "Unit Setup";
+}
+
+<section class="unit-setup">
+    <h1>Unit Setup</h1>
+    <form method="post" class="unit-clan-form">
+        <div>
+            <label asp-for="ClanName">Clan name</label>
+            <input asp-for="ClanName" maxlength="@UnitClan.MaxNameLength" required placeholder="Enter a clan name" />
+            <span asp-validation-for="ClanName" class="msg"></span>
+        </div>
+        <button type="submit">Add clan</button>
+    </form>
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <p class="msg ok" role="status">@Model.Message</p>
+    }
+    @if (Model.Clans.Count == 0)
+    {
+        <p class="hint">No clans yet. Add a clan to create its column.</p>
+    }
+    else
+    {
+        <div class="unit-clan-columns" role="region" aria-label="Clan columns" tabindex="0">
+            @foreach (var clan in Model.Clans)
+            {
+                <section class="unit-clan-column" aria-labelledby="clan-@clan.Id">
+                    <h2 id="clan-@clan.Id">@clan.Name</h2>
+                    <p class="hint">No units configured yet.</p>
+                </section>
+            }
+        </div>
+    }
+</section>

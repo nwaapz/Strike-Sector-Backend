@@ -22,35 +22,6 @@ namespace World.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldTravelSettings", b =>
-                {
-                    b.Property<int>("Id").HasColumnType("integer");
-                    b.Property<int>("SecondsPerHex").HasColumnType("integer");
-                    b.HasKey("Id");
-                    b.ToTable("TravelSettings");
-                });
-
-            modelBuilder.Entity("StrikeSector.World.Domain.Map.PlayerSpawnSettings", b =>
-                {
-                    b.Property<int>("Id").HasColumnType("integer");
-                    b.Property<Guid>("StartingCityId").HasColumnType("uuid");
-                    b.HasKey("Id");
-                    b.ToTable("PlayerSpawnSettings");
-                });
-
-            modelBuilder.Entity("StrikeSector.World.Domain.Map.CountryPlace", b =>
-                {
-                    b.Property<string>("Country").HasMaxLength(64).HasColumnType("character varying(64)");
-                    b.Property<long>("SourceId").HasColumnType("bigint");
-                    b.Property<string>("Name").IsRequired().HasMaxLength(160).HasColumnType("character varying(160)");
-                    b.Property<string>("Kind").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)");
-                    b.Property<double>("Latitude").HasColumnType("double precision");
-                    b.Property<double>("Longitude").HasColumnType("double precision");
-                    b.HasKey("Country", "SourceId");
-                    b.HasIndex("Country", "Kind");
-                    b.ToTable("CountryPlaces");
-                });
-
             modelBuilder.Entity("StrikeSector.World.Domain.Economy.WorldPlayerResource", b =>
                 {
                     b.Property<string>("PlayFabId")
@@ -118,6 +89,51 @@ namespace World.Infrastructure.Persistence.Migrations
                         .HasFilter("\"PaintDigit\" IS NOT NULL");
 
                     b.ToTable("ResourceDefinitions", (string)null);
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Map.CountryPlace", b =>
+                {
+                    b.Property<string>("Country")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("SourceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.HasKey("Country", "SourceId");
+
+                    b.HasIndex("Country", "Kind");
+
+                    b.ToTable("CountryPlaces");
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Map.PlayerSpawnSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StartingCityId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlayerSpawnSettings");
                 });
 
             modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldBounds", b =>
@@ -225,12 +241,14 @@ namespace World.Infrastructure.Persistence.Migrations
                     b.Property<float>("StretchY")
                         .HasColumnType("real");
 
+                    b.Property<string>("WorldState")
+                        .HasColumnType("jsonb");
+
                     b.HasKey("Id");
 
                     b.HasIndex("NormalizedName")
                         .IsUnique();
 
-                    b.Property<string>("WorldState").HasColumnType("jsonb");
                     b.ToTable("WorldMaps", (string)null);
                 });
 
@@ -320,6 +338,70 @@ namespace World.Infrastructure.Persistence.Migrations
                     b.ToTable("ResourceFields", (string)null);
                 });
 
+            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldSettlement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("OwnerPlayFabId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("ProductionStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("X")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Y")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerPlayFabId")
+                        .IsUnique();
+
+                    b.HasIndex("X", "Y")
+                        .IsUnique();
+
+                    b.ToTable("Settlements");
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldSettlementProduction", b =>
+                {
+                    b.Property<Guid>("SettlementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ResourceDefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AmountPerTick")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CreditedThrough")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("IntervalSeconds")
+                        .HasColumnType("integer");
+
+                    b.HasKey("SettlementId", "ResourceDefinitionId");
+
+                    b.HasIndex("ResourceDefinitionId");
+
+                    b.ToTable("SettlementProduction", t =>
+                        {
+                            t.HasCheckConstraint("CK_SettlementProduction_Amount", "\"AmountPerTick\" >= 0");
+
+                            t.HasCheckConstraint("CK_SettlementProduction_Interval", "\"IntervalSeconds\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldStation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -386,6 +468,19 @@ namespace World.Infrastructure.Persistence.Migrations
                     b.ToTable("Tiles");
                 });
 
+            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldTravelSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SecondsPerHex")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TravelSettings");
+                });
+
             modelBuilder.Entity("StrikeSector.World.Domain.Simulation.ScheduledEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -418,6 +513,28 @@ namespace World.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProcessedAt", "CompletesAt");
 
                     b.ToTable("ScheduledEvents");
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.UnitClan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("UnitClans");
                 });
 
             modelBuilder.Entity("StrikeSector.World.Domain.Economy.WorldPlayerResource", b =>
@@ -472,6 +589,29 @@ namespace World.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldSettlement", b =>
+                {
+                    b.HasOne("StrikeSector.World.Domain.Map.WorldPlayer", null)
+                        .WithOne()
+                        .HasForeignKey("StrikeSector.World.Domain.Map.WorldSettlement", "OwnerPlayFabId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldSettlementProduction", b =>
+                {
+                    b.HasOne("StrikeSector.World.Domain.Economy.WorldResourceDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("ResourceDefinitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StrikeSector.World.Domain.Map.WorldSettlement", null)
+                        .WithMany("Production")
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldStation", b =>
                 {
                     b.HasOne("StrikeSector.World.Domain.Map.WorldTile", "Tile")
@@ -483,52 +623,16 @@ namespace World.Infrastructure.Persistence.Migrations
                     b.Navigation("Tile");
                 });
 
-            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldSettlement", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
-                    b.Property<string>("Name").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
-                    b.Property<int>("X").HasColumnType("integer");
-                    b.Property<int>("Y").HasColumnType("integer");
-                    b.Property<string>("OwnerPlayFabId").HasMaxLength(64).HasColumnType("character varying(64)");
-                    b.Property<DateTimeOffset?>("ProductionStartedAt").HasColumnType("timestamp with time zone");
-                    b.HasKey("Id");
-                    b.HasIndex("X", "Y").IsUnique();
-                    b.HasIndex("OwnerPlayFabId").IsUnique();
-                    b.ToTable("Settlements");
-                });
-
-            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldSettlementProduction", b =>
-                {
-                    b.Property<Guid>("SettlementId").HasColumnType("uuid");
-                    b.Property<Guid>("ResourceDefinitionId").HasColumnType("uuid");
-                    b.Property<int>("AmountPerTick").HasColumnType("integer");
-                    b.Property<int>("IntervalSeconds").HasColumnType("integer");
-                    b.Property<DateTimeOffset?>("CreditedThrough").HasColumnType("timestamp with time zone");
-                    b.HasKey("SettlementId", "ResourceDefinitionId");
-                    b.HasIndex("ResourceDefinitionId");
-                    b.ToTable("SettlementProduction", table =>
-                    {
-                        table.HasCheckConstraint("CK_SettlementProduction_Amount", "\"AmountPerTick\" >= 0");
-                        table.HasCheckConstraint("CK_SettlementProduction_Interval", "\"IntervalSeconds\" > 0");
-                    });
-                    b.HasOne("StrikeSector.World.Domain.Economy.WorldResourceDefinition", null)
-                        .WithMany().HasForeignKey("ResourceDefinitionId").OnDelete(DeleteBehavior.Cascade).IsRequired();
-                    b.HasOne("StrikeSector.World.Domain.Map.WorldSettlement", null)
-                        .WithMany("Production").HasForeignKey("SettlementId").OnDelete(DeleteBehavior.Cascade).IsRequired();
-                });
-            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldSettlement", b =>
-                {
-                    b.HasOne("StrikeSector.World.Domain.Map.WorldPlayer", null).WithOne()
-                        .HasForeignKey("StrikeSector.World.Domain.Map.WorldSettlement", "OwnerPlayFabId")
-                        .OnDelete(DeleteBehavior.SetNull);
-                    b.Navigation("Production");
-                });
-
             modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldMap", b =>
                 {
                     b.Navigation("Paints");
 
                     b.Navigation("ResourceFields");
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldSettlement", b =>
+                {
+                    b.Navigation("Production");
                 });
 
             modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldTile", b =>

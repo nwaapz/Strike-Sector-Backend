@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using StrikeSector.World.Domain.Economy;
 using StrikeSector.World.Domain.Map;
 using StrikeSector.World.Domain.Simulation;
+using StrikeSector.World.Domain.Team;
 
 namespace StrikeSector.World.Infrastructure.Persistence;
 
@@ -13,6 +14,7 @@ public sealed class WorldDbContext : DbContext
     }
 
     public DbSet<WorldTile> Tiles => Set<WorldTile>();
+    public DbSet<UnitClan> UnitClans => Set<UnitClan>();
     public DbSet<WorldStation> Stations => Set<WorldStation>();
     public DbSet<ScheduledEvent> ScheduledEvents => Set<ScheduledEvent>();
     public DbSet<WorldBounds> Bounds => Set<WorldBounds>();
@@ -32,6 +34,11 @@ public sealed class WorldDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<UnitClan>(entity =>
+        {
+            entity.Property(c => c.Name).HasMaxLength(UnitClan.MaxNameLength);
+            entity.HasIndex(c => c.Name).IsUnique();
+        });
         modelBuilder.Entity<PlayerSpawnSettings>().Property(s => s.Id).ValueGeneratedNever();
         modelBuilder.Entity<WorldTravelSettings>().Property(s => s.Id).ValueGeneratedNever();
         modelBuilder.Entity<CountryPlace>(entity =>
