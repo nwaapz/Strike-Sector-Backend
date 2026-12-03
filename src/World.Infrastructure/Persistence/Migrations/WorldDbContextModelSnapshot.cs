@@ -515,6 +515,43 @@ namespace World.Infrastructure.Persistence.Migrations
                     b.ToTable("ScheduledEvents");
                 });
 
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.ClanUnit", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("ClanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("InitialSecondsPerHex")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<bool>("IsAir")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsGround")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsWater")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClanId");
+
+                    b.ToTable("ClanUnits", t =>
+                        {
+                            t.HasCheckConstraint("CK_ClanUnits_Movement", "\"IsAir\" OR \"IsGround\" OR \"IsWater\"");
+
+                            t.HasCheckConstraint("CK_ClanUnits_TravelTime", "\"InitialSecondsPerHex\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("StrikeSector.World.Domain.Team.UnitClan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -623,6 +660,15 @@ namespace World.Infrastructure.Persistence.Migrations
                     b.Navigation("Tile");
                 });
 
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.ClanUnit", b =>
+                {
+                    b.HasOne("StrikeSector.World.Domain.Team.UnitClan", null)
+                        .WithMany("Units")
+                        .HasForeignKey("ClanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldMap", b =>
                 {
                     b.Navigation("Paints");
@@ -638,6 +684,11 @@ namespace World.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldTile", b =>
                 {
                     b.Navigation("Station");
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.UnitClan", b =>
+                {
+                    b.Navigation("Units");
                 });
 #pragma warning restore 612, 618
         }

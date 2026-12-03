@@ -42,6 +42,13 @@
     border-bottom: 1px solid #45658c;
     border-radius: 8px 8px 0 0;
 }
+.clan-unit-card { padding: 14px; margin-bottom: 12px; background: #162131; border: 1px solid #45658c; border-radius: 6px; }
+.clan-unit-card strong { display: block; margin-bottom: 8px; }
+.clan-unit-form { margin-top: 24px; padding-top: 12px; border-top: 1px solid #45658c; }
+.clan-unit-form > input { width: 100%; margin-bottom: 12px; }
+.clan-unit-types { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 16px; padding: 12px; border: 1px solid #45658c; }
+.clan-unit-types label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.clan-unit-types input[type="checkbox"] { width: auto; margin: 0; }
 
 html, body {
     height: 100%;

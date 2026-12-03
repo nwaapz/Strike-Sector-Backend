@@ -15,6 +15,7 @@ public sealed class WorldDbContext : DbContext
 
     public DbSet<WorldTile> Tiles => Set<WorldTile>();
     public DbSet<UnitClan> UnitClans => Set<UnitClan>();
+    public DbSet<ClanUnit> ClanUnits => Set<ClanUnit>();
     public DbSet<WorldStation> Stations => Set<WorldStation>();
     public DbSet<ScheduledEvent> ScheduledEvents => Set<ScheduledEvent>();
     public DbSet<WorldBounds> Bounds => Set<WorldBounds>();
@@ -38,6 +39,17 @@ public sealed class WorldDbContext : DbContext
         {
             entity.Property(c => c.Name).HasMaxLength(UnitClan.MaxNameLength);
             entity.HasIndex(c => c.Name).IsUnique();
+        });
+        modelBuilder.Entity<ClanUnit>(entity =>
+        {
+            entity.Property(u => u.Id).HasMaxLength(ClanUnit.MaxIdLength).ValueGeneratedNever();
+            entity.Property(u => u.InitialSecondsPerHex).HasPrecision(12, 2);
+            entity.HasOne<UnitClan>().WithMany(c => c.Units).HasForeignKey(u => u.ClanId);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ClanUnits_TravelTime", "\"InitialSecondsPerHex\" > 0");
+                table.HasCheckConstraint("CK_ClanUnits_Movement", "\"IsAir\" OR \"IsGround\" OR \"IsWater\"");
+            });
         });
         modelBuilder.Entity<PlayerSpawnSettings>().Property(s => s.Id).ValueGeneratedNever();
         modelBuilder.Entity<WorldTravelSettings>().Property(s => s.Id).ValueGeneratedNever();

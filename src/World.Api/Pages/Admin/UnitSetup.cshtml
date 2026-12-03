@@ -30,7 +30,41 @@
             {
                 <section class="unit-clan-column" aria-labelledby="clan-@clan.Id">
                     <h2 id="clan-@clan.Id">@clan.Name</h2>
-                    <p class="hint">No units configured yet.</p>
+                    @foreach (var unit in clan.Units.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id))
+                    {
+                        <article class="clan-unit-card">
+                            <strong>@unit.Id</strong>
+                            <div>@unit.InitialSecondsPerHex.ToString("0.##") seconds / hex</div>
+                            <div class="hint">@string.Join(" · ", new[] { unit.IsAir ? "Air" : null, unit.IsGround ? "Ground" : null, unit.IsWater ? "Water" : null }.Where(t => t != null))</div>
+                        </article>
+                    }
+                    @if (clan.Units.Count == 0)
+                    {
+                        <p class="hint">No units configured yet.</p>
+                    }
+                    @{
+                        var input = Model.SubmittedClanId == clan.Id ? Model.NewUnit : new UnitSetupModel.UnitInput();
+                        var fieldId = $"unit-{clan.Id}";
+                    }
+                    <form method="post" asp-page-handler="AddUnit" class="clan-unit-form">
+                        <h3>Add unit</h3>
+                        <input type="hidden" name="NewUnit.ClanId" value="@clan.Id" />
+                        @if (Model.SubmittedClanId == clan.Id)
+                        {
+                            <div asp-validation-summary="All" class="msg" role="alert"></div>
+                        }
+                        <label for="@fieldId-id">Unit ID</label>
+                        <input id="@fieldId-id" name="NewUnit.Id" value="@input.Id" maxlength="@ClanUnit.MaxIdLength" required placeholder="Enter unit ID" />
+                        <label for="@fieldId-seconds">Initial travel time (seconds per hex)</label>
+                        <input id="@fieldId-seconds" name="NewUnit.InitialSecondsPerHex" type="number" value="@input.InitialSecondsPerHex.ToString(System.Globalization.CultureInfo.InvariantCulture)" min="0.01" max="9999999999.99" step="0.01" required />
+                        <fieldset class="clan-unit-types">
+                            <legend>Movement type</legend>
+                            <label><input type="checkbox" name="NewUnit.IsAir" value="true" checked="@input.IsAir" /> Air</label>
+                            <label><input type="checkbox" name="NewUnit.IsGround" value="true" checked="@input.IsGround" /> Ground</label>
+                            <label><input type="checkbox" name="NewUnit.IsWater" value="true" checked="@input.IsWater" /> Water</label>
+                        </fieldset>
+                        <button type="submit">Add unit</button>
+                    </form>
                 </section>
             }
         </div>
