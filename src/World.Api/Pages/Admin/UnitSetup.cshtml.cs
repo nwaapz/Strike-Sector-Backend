@@ -64,6 +64,63 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
         return RedirectToPage();
     }
 
+    public async Task<IActionResult> OnPostUpdateUnitAsync(
+        string originalId, UnitInput unit, CancellationToken ct)
+    {
+        originalId = originalId?.Trim() ?? string.Empty;
+        unit.Id = unit.Id?.Trim();
+        SubmittedClanId = unit.ClanId;
+        ValidateUnit(unit, "Unit");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await WorldResourceProductionProcessor.LockWorldAsync(db, ct);
+        var existing = await db.ClanUnits.SingleOrDefaultAsync(u => u.Id == originalId, ct);
+        if (existing is null)
+            return NotFound("Unit no longer exists.");
+        if (existing.ClanId != unit.ClanId)
+            return BadRequest("A unit cannot be moved between clans from this form.");
+        if (!string.Equals(originalId, unit.Id, StringComparison.OrdinalIgnoreCase) &&
+            await db.ClanUnits.AnyAsync(u => u.Id != originalId && u.Id.ToLower() == unit.Id!.ToLower(), ct))
+            ModelState.AddModelError("Unit.Id", "This unit ID is already in use.");
+        if (!ModelState.IsValid)
+        {
+            await OnGetAsync(ct);
+            return Page();
+        }
+
+        // IDs are the persisted key, so replace the row when the admin renames it.
+        if (!string.Equals(originalId, unit.Id, StringComparison.Ordinal))
+        {
+            db.ClanUnits.Remove(existing);
+            await db.SaveChangesAsync(ct);
+            existing = new ClanUnit
+            {
+                Id = unit.Id!, ClanId = unit.ClanId, CreatedAt = existing.CreatedAt
+            };
+            db.ClanUnits.Add(existing);
+        }
+        existing.InitialSecondsPerHex = unit.InitialSecondsPerHex;
+        existing.IsAir = unit.IsAir;
+        existing.IsGround = unit.IsGround;
+        existing.IsWater = unit.IsWater;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        Message = $"Saved unit: {unit.Id}.";
+        return RedirectToPage();
+    }
+
+    private void ValidateUnit(UnitInput unit, string prefix)
+    {
+        string id = unit.Id?.Trim() ?? string.Empty;
+        if (id.Length == 0 || id.Length > ClanUnit.MaxIdLength)
+            ModelState.AddModelError($"{prefix}.Id", $"Enter a unit ID between 1 and {ClanUnit.MaxIdLength} characters.");
+        if (unit.InitialSecondsPerHex < 0.01m || unit.InitialSecondsPerHex > 9999999999.99m
+            || decimal.Round(unit.InitialSecondsPerHex, 2) != unit.InitialSecondsPerHex)
+            ModelState.AddModelError($"{prefix}.InitialSecondsPerHex", "Enter positive seconds per hex with at most two decimal places.");
+        if (!unit.IsAir && !unit.IsGround && !unit.IsWater)
+            ModelState.AddModelError($"{prefix}.IsAir", "Select at least one movement type.");
+    }
+
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         string name = ClanName?.Trim() ?? string.Empty;

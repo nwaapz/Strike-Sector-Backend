@@ -33,9 +33,21 @@
                     @foreach (var unit in clan.Units.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id))
                     {
                         <article class="clan-unit-card">
-                            <strong>@unit.Id</strong>
-                            <div>@unit.InitialSecondsPerHex.ToString("0.##") seconds / hex</div>
-                            <div class="hint">@string.Join(" · ", new[] { unit.IsAir ? "Air" : null, unit.IsGround ? "Ground" : null, unit.IsWater ? "Water" : null }.Where(t => t != null))</div>
+                            <form method="post" asp-page-handler="UpdateUnit" class="clan-unit-edit-form">
+                                <input type="hidden" name="originalId" value="@unit.Id" />
+                                <input type="hidden" name="unit.ClanId" value="@clan.Id" />
+                                <label>Unit ID</label>
+                                <input name="unit.Id" value="@unit.Id" maxlength="@ClanUnit.MaxIdLength" required />
+                                <label>Initial travel time (seconds per hex)</label>
+                                <input name="unit.InitialSecondsPerHex" type="number" value="@unit.InitialSecondsPerHex.ToString(System.Globalization.CultureInfo.InvariantCulture)" min="0.01" max="9999999999.99" step="0.01" required />
+                                <fieldset class="clan-unit-types">
+                                    <legend>Movement type</legend>
+                                    <label><input type="checkbox" name="unit.IsAir" value="true" checked="@unit.IsAir" /> Air</label>
+                                    <label><input type="checkbox" name="unit.IsGround" value="true" checked="@unit.IsGround" /> Ground</label>
+                                    <label><input type="checkbox" name="unit.IsWater" value="true" checked="@unit.IsWater" /> Water</label>
+                                </fieldset>
+                                <button type="submit">Save changes</button>
+                            </form>
                         </article>
                     }
                     @if (clan.Units.Count == 0)
