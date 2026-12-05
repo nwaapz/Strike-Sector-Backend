@@ -1,0 +1,121 @@
+using Microsoft.AspNetCore.SignalR;
+using StrikeSector.World.Api.Hubs;
+
+namespace StrikeSector.World.Api.Hosted;
+
+// Single API-process simulation. Preview tokens bind the authenticated owner to
+// an immutable server route; clients cannot submit positions or movement timing.
+public sealed class ArmyMovementService : BackgroundService
+{
+    private readonly IHubContext<MapHub> hub;
+    private readonly string statePath;
+    private static readonly System.Text.Json.JsonSerializerOptions json = new() { IncludeFields = true };
+    public ArmyMovementService(IHubContext<MapHub> hub, IWebHostEnvironment environment, IConfiguration configuration)
+    {
+        this.hub = hub;
+        statePath = Path.GetFullPath(configuration["Armies:StatePath"] ??
+            Path.Combine(environment.ContentRootPath, "App_Data", "armies.json"));
+        if (File.Exists(statePath))
+        {
+            var saved = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, Plan>>(File.ReadAllText(statePath), json);
+            if (saved != null) foreach (var pair in saved) plans.Add(pair.Key, pair.Value);
+            nextId = plans.Values.Select(p => p.Id).DefaultIfEmpty().Max();
+        }
+    }
+    private readonly object gate = new();
+    private readonly Dictionary<string, Plan> plans = new();
+    private long nextId;
+    private sealed record Plan(string Owner, int[] Path, double StepSeconds, DateTimeOffset Expires)
+    {
+        public string Deck = "";
+        public long Id;
+        public DateTimeOffset? Started;
+    }
+    public string Preview(string owner, int[] path, double stepSeconds, string deck = "")
+    {
+        lock (gate)
+        {
+            Prune();
+            if (plans.Values.Count(p => p.Owner == owner && (!p.Started.HasValue || !Sample(p, DateTimeOffset.UtcNow).A)) >= 64)
+                throw new InvalidOperationException("Too many pending or active armies.");
+            string token = Guid.NewGuid().ToString("N");
+            plans.Add(token, new(owner, path, stepSeconds, DateTimeOffset.UtcNow.AddMinutes(5)) { Deck = deck });
+            return token;
+        }
+    }
+    public long Launch(string owner, string token)
+    {
+        lock (gate)
+        {
+            if (!plans.TryGetValue(token, out var plan) || plan.Owner != owner)
+                throw new InvalidOperationException("Preview again before attacking.");
+            if (plan.Started.HasValue) return plan.Id; // Idempotent retry.
+            if (plan.Expires < DateTimeOffset.UtcNow)
+                throw new InvalidOperationException("Attack preview expired.");
+            plan.Id = ++nextId;
+            plan.Started = DateTimeOffset.UtcNow;
+            try { Save(); }
+            catch { plan.Started = null; plan.Id = 0; throw; }
+            return plan.Id;
+        }
+    }
+    public static string Group(string owner) => "armies:" + owner;
+    private void Save()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
+        string temporary = statePath + ".tmp";
+        File.WriteAllText(temporary, System.Text.Json.JsonSerializer.Serialize(
+            plans.Where(p => p.Value.Started.HasValue).ToDictionary(p => p.Key, p => p.Value), json));
+        File.Move(temporary, statePath, true);
+    }
+    public record Position(long I, float X, float Y, bool A);
+    public record Frame(long T, Position[] P);
+    public Frame Snapshot(string owner)
+    {
+        lock (gate) return SnapshotLocked(owner, DateTimeOffset.UtcNow);
+    }
+    private Frame SnapshotLocked(string owner, DateTimeOffset now) => new(now.ToUnixTimeMilliseconds(),
+        plans.Values.Where(p => p.Owner == owner && p.Started.HasValue).Select(p => Sample(p, now)).ToArray());
+    private static Position Sample(Plan p, DateTimeOffset now)
+    {
+        int last = p.Path.Length / 2 - 1;
+        double progress = Math.Clamp((now - p.Started!.Value).TotalSeconds / p.StepSeconds, 0, last);
+        int from = (int)progress, to = Math.Min(from + 1, last);
+        float fraction = (float)(progress - from);
+        float x0 = p.Path[from * 2], x1 = p.Path[to * 2];
+        float y0 = p.Path[from * 2 + 1] + .5f * (p.Path[from * 2] & 1);
+        float y1 = p.Path[to * 2 + 1] + .5f * (p.Path[to * 2] & 1);
+        return new(p.Id, MathF.Round(x0 + (x1 - x0) * fraction, 4),
+            MathF.Round(y0 + (y1 - y0) * fraction, 4), progress >= last);
+    }
+    private void Prune()
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var key in plans.Where(pair => !pair.Value.Started.HasValue && pair.Value.Expires < now)
+                     .Select(pair => pair.Key).ToArray()) plans.Remove(key);
+    }
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+        var completed = new HashSet<long>();
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            List<(string Owner, Frame Frame)> frames = new();
+            lock (gate)
+            {
+                Prune();
+                foreach (string owner in plans.Values.Where(p => p.Started.HasValue).Select(p => p.Owner).Distinct())
+                {
+                    var frame = SnapshotLocked(owner, DateTimeOffset.UtcNow);
+                    var changed = frame.P.Where(p => !completed.Contains(p.I)).ToArray();
+                    if (changed.Length > 0) frames.Add((owner, new(frame.T, changed)));
+                }
+            }
+            foreach (var item in frames)
+            {
+                await hub.Clients.Group(Group(item.Owner)).SendAsync("ArmyFrame", item.Frame, stoppingToken);
+                foreach (var position in item.Frame.P.Where(p => p.A)) completed.Add(position.I);
+            }
+        }
+    }
+}

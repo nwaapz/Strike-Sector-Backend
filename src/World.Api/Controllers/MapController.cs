@@ -125,7 +125,8 @@ public sealed class MapController : ControllerBase
 
     [HttpPost("cities/{cityId:guid}/attack-preview")]
     public async Task<IActionResult> PreviewAttack(Guid cityId, [FromQuery] string clanName,
-        [FromBody] AttackPreviewRequest request, CancellationToken cancellationToken)
+        [FromBody] AttackPreviewRequest request,
+        [FromServices] StrikeSector.World.Api.Hosted.ArmyMovementService armies, CancellationToken cancellationToken)
     {
         var playerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(playerId)) return Unauthorized();
@@ -138,58 +139,83 @@ public sealed class MapController : ControllerBase
         var clan = await _db.UnitClans.AsNoTracking().SingleOrDefaultAsync(c => c.Name.ToLower() == clanName.Trim().ToLower(), cancellationToken);
         if (clan is null) return NotFound("Player clan is not configured on the server.");
         var ids = request.Units.Where(u => u.Amount > 0).Select(u => u.UnitId).Distinct().ToList();
+        if (ids.Count == 0 || request.Units.Count > 128 || request.Units.Any(u => u.Amount <= 0))
+            return BadRequest("Select positive unit quantities.");
         var units = await _db.ClanUnits.AsNoTracking().Where(u => u.ClanId == clan.Id && ids.Contains(u.Id)).ToListAsync(cancellationToken);
         if (units.Count != ids.Count) return BadRequest("The deck contains an invalid unit for this clan.");
         var bounds = await _bounds.GetAsync(cancellationToken);
         var paint = await _paint.GetMapAsync(cancellationToken);
         bool allAir = units.All(u => u.IsAir && !u.IsGround && !u.IsWater);
-        int distance = allAir
-            ? StrikeSector.World.Domain.Map.WorldTerrain.HexDistance(player.X, player.Y, city.X, city.Y)
-            : FindRouteLength(player.X, player.Y, city.X, city.Y, bounds, paint,
-                units.All(u => u.IsAir || u.IsGround), units.All(u => u.IsAir || u.IsWater));
-        if (distance < 0)
+        var path = FindRoute(player.X, player.Y, city.X, city.Y, bounds, paint,
+                units.All(u => u.IsAir || u.IsGround), units.All(u => u.IsAir || u.IsWater), allAir);
+        if (path is null)
             return Conflict("No valid route exists for the selected units.");
+        int distance = path.Length / 2 - 1;
         var slowest = units.OrderByDescending(u => u.InitialSecondsPerHex).First();
-        return Ok(new { cityId, distanceHexes = distance, slowestUnitId = slowest.Id,
+        if (slowest.InitialSecondsPerHex <= 0) return Conflict("Unit speed must be positive.");
+        string token;
+        try { token = armies.Preview(playerId, path, (double)slowest.InitialSecondsPerHex,
+            System.Text.Json.JsonSerializer.Serialize(new { clan.Id, request.Units, cityId })); }
+        catch (InvalidOperationException ex) { return Conflict(ex.Message); }
+        return Ok(new { cityId, token, path, distanceHexes = distance, slowestUnitId = slowest.Id,
             routeLengthHexes = distance,
             durationSeconds = (long)Math.Ceiling(distance * slowest.InitialSecondsPerHex) });
     }
 
-    private static int FindRouteLength(int startX, int startY, int targetX, int targetY,
+    private static int[]? FindRoute(int startX, int startY, int targetX, int targetY,
         WorldBounds bounds, IReadOnlyDictionary<(int X, int Y), TerrainPaintKind> paint,
-        bool canAllLand, bool canAllWater)
+        bool canAllLand, bool canAllWater, bool allAir)
     {
-        if (!CanEnter(startX, startY, bounds, paint, canAllLand, canAllWater) ||
-            !CanEnter(targetX, targetY, bounds, paint, canAllLand, canAllWater))
-            return -1;
+        if (!allAir && (!CanEnter(startX, startY, bounds, paint, canAllLand, canAllWater) ||
+            !CanEnter(targetX, targetY, bounds, paint, canAllLand, canAllWater)))
+            return null;
 
         var start = (X: startX, Y: startY);
         var target = (X: targetX, Y: targetY);
         var distances = new Dictionary<(int X, int Y), int> { [start] = 0 };
         var queue = new Queue<(int X, int Y)>();
+        var parents = new Dictionary<(int X, int Y), (int X, int Y)>();
         queue.Enqueue(start);
         while (queue.Count > 0)
         {
             var current = queue.Dequeue();
             if (current == target)
-                return distances[current];
+            {
+                var cells = new List<(int X, int Y)> { current };
+                while (current != start) { current = parents[current]; cells.Add(current); }
+                cells.Reverse();
+                return cells.SelectMany(c => new[] { c.X, c.Y }).ToArray();
+            }
             foreach (var next in Neighbors(current.X, current.Y))
             {
                 if (next.X < bounds.MinX || next.X > bounds.MaxX || next.Y < bounds.MinY || next.Y > bounds.MaxY ||
-                    distances.ContainsKey(next) || !CanEnter(next.X, next.Y, bounds, paint, canAllLand, canAllWater))
+                    distances.ContainsKey(next) || (!allAir && !CanEnter(next.X, next.Y, bounds, paint, canAllLand, canAllWater)))
                     continue;
                 distances[next] = distances[current] + 1;
+                parents[next] = current;
                 queue.Enqueue(next);
             }
         }
-        return -1;
+        return null;
+    }
+
+    public sealed class LaunchRequest { public string Token { get; init; } = ""; }
+    [HttpPost("armies")]
+    public IActionResult LaunchArmy([FromBody] LaunchRequest request,
+        [FromServices] StrikeSector.World.Api.Hosted.ArmyMovementService armies)
+    {
+        string? owner = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(owner)) return Unauthorized();
+        if (string.IsNullOrWhiteSpace(request.Token)) return BadRequest("Preview token is required.");
+        try { return Ok(new { id = armies.Launch(owner, request.Token) }); }
+        catch (InvalidOperationException ex) { return Conflict(ex.Message); }
     }
 
     private static bool CanEnter(int x, int y, WorldBounds bounds,
         IReadOnlyDictionary<(int X, int Y), TerrainPaintKind> paint, bool canAllLand, bool canAllWater)
     {
-        bool land = WorldTerrain.IsLand(x, y, bounds, paint);
-        return land ? canAllLand : canAllWater;
+        var kind = WorldTerrain.ResolveKind(x, y, bounds, paint);
+        return kind == TerrainPaintKind.Land ? canAllLand : kind == TerrainPaintKind.Water && canAllWater;
     }
 
     private static IEnumerable<(int X, int Y)> Neighbors(int x, int y)

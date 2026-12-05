@@ -11,9 +11,11 @@ public sealed class MapHub : Hub
 {
     private readonly WorldSnapshotService _snapshot;
 
-    public MapHub(WorldSnapshotService snapshot)
+    private readonly StrikeSector.World.Api.Hosted.ArmyMovementService _armies;
+    public MapHub(WorldSnapshotService snapshot, StrikeSector.World.Api.Hosted.ArmyMovementService armies)
     {
         _snapshot = snapshot;
+        _armies = armies;
     }
 
     public override async Task OnConnectedAsync()
@@ -29,6 +31,9 @@ public sealed class MapHub : Hub
         {
             var snapshot = await _snapshot.BuildAsync(playFabId, displayName, Context.ConnectionAborted);
             await Clients.Caller.SendAsync("WorldSnapshot", snapshot, Context.ConnectionAborted);
+            await Groups.AddToGroupAsync(Context.ConnectionId,
+                StrikeSector.World.Api.Hosted.ArmyMovementService.Group(playFabId));
+            await Clients.Caller.SendAsync("ArmyFrame", _armies.Snapshot(playFabId), Context.ConnectionAborted);
         }
         catch (InvalidOperationException ex)
         {

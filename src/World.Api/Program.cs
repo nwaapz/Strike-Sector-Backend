@@ -23,6 +23,8 @@ builder.Services.AddRazorPages(options =>
 });
 builder.Services.AddOpenApi();
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<StrikeSector.World.Api.Hosted.ArmyMovementService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<StrikeSector.World.Api.Hosted.ArmyMovementService>());
 builder.Services.AddWorldInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<StrikeSector.World.Api.Hosted.WorldResourceProductionHostedService>();
 builder.Services.AddAuthentication(PlayFabAuthenticationDefaults.AuthenticationScheme)
