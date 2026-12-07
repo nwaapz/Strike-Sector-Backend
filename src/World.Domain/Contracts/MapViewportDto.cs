@@ -30,3 +30,9 @@ public sealed record WorldPlayerPositionDto(
     int Y,
     bool IsNew,
     IReadOnlyList<WorldPlayerResourceDto> Resources);
+
+public sealed record WorldStartingCityDto(
+    Guid Id,
+    string Name,
+    int X,
+    int Y);

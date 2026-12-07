@@ -28,7 +28,8 @@ public sealed class WorldPlayerService
     public async Task<(WorldPlayer Player, bool IsNew)> GetOrAssignAsync(
         string playFabId,
         string? displayName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? selectedCityId = null)
     {
         var name = NormalizeDisplayName(displayName);
         if (name.Length == 0)
@@ -40,22 +41,16 @@ public sealed class WorldPlayerService
         var isNew = player is null;
         if (player is null)
         {
-            var settings = await _db.PlayerSpawnSettings.FindAsync([1], cancellationToken)
-                ?? throw new InvalidOperationException("Select a starting city in Admin > Player Spawn Settings before admitting new players.");
-            var origin = await _db.Settlements.AsNoTracking()
-                .SingleOrDefaultAsync(s => s.Id == settings.StartingCityId, cancellationToken)
-                ?? throw new InvalidOperationException("The starting city was removed. Select another city in Admin > Player Spawn Settings.");
-            var candidates = await _db.Settlements.AsNoTracking()
-                .Where(s => s.OwnerPlayFabId == null
-                    && !_db.Players.Any(p => p.X == s.X && p.Y == s.Y))
-                .Select(s => new { s.Id, s.X, s.Y }).ToListAsync(cancellationToken);
-            // Hex distance is the BFS depth on the map's six-neighbour grid.
-            // Exhaust each ring before expanding; city gaps do not stop expansion.
-            var next = candidates.OrderBy(s => WorldTerrain.HexDistance(origin.X, origin.Y, s.X, s.Y))
-                .ThenBy(s => s.Id).FirstOrDefault()
-                ?? throw new InvalidOperationException("No bot settlements are available.");
+            if (!selectedCityId.HasValue || selectedCityId.Value == Guid.Empty)
+                throw new InvalidOperationException("Choose an available starting city before entering the world.");
+
             var settlement = await _db.Settlements
-                .SingleAsync(s => s.Id == next.Id, cancellationToken);
+                .SingleOrDefaultAsync(s => s.Id == selectedCityId.Value, cancellationToken)
+                ?? throw new InvalidOperationException("The selected starting city no longer exists.");
+            if (settlement.OwnerPlayFabId is not null
+                || await _db.Players.AnyAsync(p => p.X == settlement.X && p.Y == settlement.Y, cancellationToken))
+                throw new InvalidOperationException("That city is no longer available. Choose another starting city.");
+
             var now = DateTimeOffset.UtcNow;
             player = new WorldPlayer { PlayFabId = playFabId, DisplayName = name,
                 X = settlement.X, Y = settlement.Y, AssignedAt = now };
@@ -74,6 +69,17 @@ public sealed class WorldPlayerService
         await transaction.CommitAsync(cancellationToken);
         await _cache.RemoveAsync(WorldCacheKeys.Wallet(playFabId), cancellationToken);
         return (player, isNew);
+    }
+
+    public async Task<IReadOnlyList<WorldStartingCityDto>> ListAvailableStartingCitiesAsync(
+        CancellationToken cancellationToken)
+    {
+        return await _db.Settlements.AsNoTracking()
+            .Where(s => s.OwnerPlayFabId == null
+                && !_db.Players.Any(p => p.X == s.X && p.Y == s.Y))
+            .OrderBy(s => s.Name)
+            .Select(s => new WorldStartingCityDto(s.Id, s.Name, s.X, s.Y))
+            .ToListAsync(cancellationToken);
     }
 
     // Called only for a newly created player, inside the locked assignment transaction.

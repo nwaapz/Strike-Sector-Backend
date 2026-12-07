@@ -8,8 +8,8 @@
 }
 <section class="admin-card">
     <h2>Starting city and outward expansion</h2>
-    <p>The first player receives the starting city if it is available. Further players fill free cities in the nearest hex-distance ring before the server expands to the next ring (BFS). Empty hexes between cities do not prevent expansion.</p>
-    <p>These settings affect new assignments only. Existing players keep their cities. Select a starting city before accepting new players; if it is deleted or replaced by a map load, select a replacement here.</p>
+    <p>Players now choose their own available starting city when they first enter the world. This page is retained for compatibility with older server data and does not select player spawns.</p>
+    <p>Existing players keep their cities. New players cannot enter the world until they choose an available city.</p>
     <form method="post" class="action-row">
         <label asp-for="StartingCityId">Starting city</label>
         <select asp-for="StartingCityId" required>

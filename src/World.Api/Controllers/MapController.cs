@@ -51,6 +51,41 @@ public sealed class MapController : ControllerBase
         }
     }
 
+    [HttpGet("starting-cities")]
+    public async Task<ActionResult<IReadOnlyList<WorldStartingCityDto>>> GetStartingCities(
+        CancellationToken cancellationToken)
+    {
+        return Ok(await _players.ListAvailableStartingCitiesAsync(cancellationToken));
+    }
+
+    [HttpPost("starting-city")]
+    public async Task<ActionResult<WorldPlayerPositionDto>> ChooseStartingCity(
+        [FromBody] ChooseStartingCityRequest request,
+        CancellationToken cancellationToken)
+    {
+        var playFabId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(playFabId))
+            return Unauthorized();
+        if (request is null || request.CityId == Guid.Empty)
+            return BadRequest("Choose a starting city.");
+
+        var displayName = User.FindFirstValue(PlayFabClaimTypes.DisplayName)
+            ?? User.FindFirstValue(ClaimTypes.Name);
+        try
+        {
+            var (player, isNew) = await _players.GetOrAssignAsync(
+                playFabId, displayName, cancellationToken, request.CityId);
+            var resources = await _players.ListWalletAsync(player.PlayFabId, cancellationToken);
+            return Ok(new WorldPlayerPositionDto(player.PlayFabId, player.X, player.Y, isNew, resources));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(ex.Message);
+        }
+    }
+
+    public sealed record ChooseStartingCityRequest(Guid CityId);
+
     [HttpGet("bounds")]
     public async Task<ActionResult<WorldBoundsDto>> GetBounds(CancellationToken cancellationToken)
     {
@@ -201,13 +236,13 @@ public sealed class MapController : ControllerBase
 
     public sealed class LaunchRequest { public string Token { get; init; } = ""; }
     [HttpPost("armies")]
-    public IActionResult LaunchArmy([FromBody] LaunchRequest request,
+    public async Task<IActionResult> LaunchArmy([FromBody] LaunchRequest request,
         [FromServices] StrikeSector.World.Api.Hosted.ArmyMovementService armies)
     {
         string? owner = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrEmpty(owner)) return Unauthorized();
         if (string.IsNullOrWhiteSpace(request.Token)) return BadRequest("Preview token is required.");
-        try { return Ok(new { id = armies.Launch(owner, request.Token) }); }
+        try { return Ok(new { id = await armies.LaunchAndPublishAsync(owner, request.Token) }); }
         catch (InvalidOperationException ex) { return Conflict(ex.Message); }
     }
 

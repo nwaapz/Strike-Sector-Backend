@@ -40,7 +40,7 @@ public sealed class PlayerSpawnModel(WorldDbContext db) : PageModel
         settings.StartingCityId = StartingCityId.Value;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        Message = "Saved. New players will fill available cities outward from this city in BFS distance order. Existing players keep their cities.";
+        Message = "Saved for compatibility. New players choose their own available city; existing players keep their cities.";
         return RedirectToPage();
     }
 }

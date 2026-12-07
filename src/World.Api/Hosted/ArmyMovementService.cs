@@ -23,6 +23,7 @@ public sealed class ArmyMovementService : BackgroundService
         }
     }
     private readonly object gate = new();
+    private readonly SemaphoreSlim publishGate = new(1, 1);
     private readonly Dictionary<string, Plan> plans = new();
     private long nextId;
     private sealed record Plan(string Owner, int[] Path, double StepSeconds, DateTimeOffset Expires)
@@ -58,6 +59,27 @@ public sealed class ArmyMovementService : BackgroundService
             catch { plan.Started = null; plan.Id = 0; throw; }
             return plan.Id;
         }
+    }
+    public async Task<long> LaunchAndPublishAsync(string owner, string token)
+    {
+        // Serialize with ticks so no progressed sample can precede the spawn.
+        await publishGate.WaitAsync();
+        try
+        {
+            Frame frame;
+            long id;
+            lock (gate)
+            {
+                bool retry = plans.TryGetValue(token, out var existing) && existing.Started.HasValue;
+                id = Launch(owner, token);
+                var plan = plans[token];
+                var time = retry ? DateTimeOffset.UtcNow : plan.Started!.Value;
+                frame = new(time.ToUnixTimeMilliseconds(), [Sample(plan, time)]);
+            }
+            await hub.Clients.Group(Group(owner)).SendAsync("ArmyFrame", frame);
+            return id;
+        }
+        finally { publishGate.Release(); }
     }
     public static string Group(string owner) => "armies:" + owner;
     private void Save()
@@ -100,6 +122,9 @@ public sealed class ArmyMovementService : BackgroundService
         var completed = new HashSet<long>();
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
+            await publishGate.WaitAsync(stoppingToken);
+            try
+            {
             List<(string Owner, Frame Frame)> frames = new();
             lock (gate)
             {
@@ -116,6 +141,8 @@ public sealed class ArmyMovementService : BackgroundService
                 await hub.Clients.Group(Group(item.Owner)).SendAsync("ArmyFrame", item.Frame, stoppingToken);
                 foreach (var position in item.Frame.P.Where(p => p.A)) completed.Add(position.I);
             }
+            }
+            finally { publishGate.Release(); }
         }
     }
 }
