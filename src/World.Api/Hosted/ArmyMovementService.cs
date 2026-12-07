@@ -31,13 +31,16 @@ public sealed class ArmyMovementService : BackgroundService
         public string Deck = "";
         public long Id;
         public DateTimeOffset? Started;
+        public DateTimeOffset? Returning;
+        public DateTimeOffset? Returned;
     }
     public string Preview(string owner, int[] path, double stepSeconds, string deck = "")
     {
         lock (gate)
         {
             Prune();
-            if (plans.Values.Count(p => p.Owner == owner && (!p.Started.HasValue || !Sample(p, DateTimeOffset.UtcNow).A)) >= 64)
+            if (plans.Values.Count(p => p.Owner == owner && !p.Returned.HasValue &&
+                (!p.Started.HasValue || !Sample(p, DateTimeOffset.UtcNow).A)) >= 64)
                 throw new InvalidOperationException("Too many pending or active armies.");
             string token = Guid.NewGuid().ToString("N");
             plans.Add(token, new(owner, path, stepSeconds, DateTimeOffset.UtcNow.AddMinutes(5)) { Deck = deck });
@@ -82,6 +85,45 @@ public sealed class ArmyMovementService : BackgroundService
         finally { publishGate.Release(); }
     }
     public static string Group(string owner) => "armies:" + owner;
+    public async Task ReturnAndPublishAsync(string owner, long id)
+    {
+        await publishGate.WaitAsync();
+        try
+        {
+            Frame frame;
+            lock (gate)
+            {
+                Return(owner, id);
+                var plan = plans.Values.Single(p => p.Owner == owner && p.Id == id);
+                var now = plan.Returning!.Value;
+                frame = new(now.ToUnixTimeMilliseconds(), [Sample(plan, now) with { R = plan.Path }]);
+            }
+            await hub.Clients.Group(Group(owner)).SendAsync("ArmyFrame", frame);
+        }
+        finally { publishGate.Release(); }
+    }
+    public void Return(string owner, long id)
+    {
+        lock (gate)
+        {
+            var plan = plans.Values.SingleOrDefault(p => p.Owner == owner && p.Id == id && p.Started.HasValue);
+            if (plan is null) throw new InvalidOperationException("Army not found.");
+            if (plan.Returned.HasValue || plan.Returning.HasValue)
+                throw new InvalidOperationException("Army is already returning or has returned.");
+            var now = DateTimeOffset.UtcNow;
+            if (!Sample(plan, now).A) throw new InvalidOperationException("Army has not reached its target.");
+            plan.Returning = now;
+            try { Save(); }
+            catch { plan.Returning = null; throw; }
+        }
+    }
+    public object[] History(string owner)
+    {
+        lock (gate) return plans.Values.Where(p => p.Owner == owner && p.Started.HasValue)
+            .Select(p => (object)new { id = p.Id, launchedAt = p.Started, fromX = p.Path[0], fromY = p.Path[1],
+                targetX = p.Path[^2], targetY = p.Path[^1], deck = p.Deck,
+                returnedAt = p.Returned }).ToArray();
+    }
     private void Save()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
@@ -93,6 +135,8 @@ public sealed class ArmyMovementService : BackgroundService
     public record Position(long I, float X, float Y, bool A)
     {
         public int[]? R { get; init; }
+        public bool B { get; init; }
+        public bool D { get; init; }
     }
     public record Frame(long T, Position[] P);
     public Frame Snapshot(string owner)
@@ -101,23 +145,28 @@ public sealed class ArmyMovementService : BackgroundService
         {
             var now = DateTimeOffset.UtcNow;
             return new(now.ToUnixTimeMilliseconds(), plans.Values
-                .Where(p => p.Owner == owner && p.Started.HasValue)
+                .Where(p => p.Owner == owner && p.Started.HasValue && !p.Returned.HasValue)
                 .Select(p => Sample(p, now) with { R = p.Path }).ToArray());
         }
     }
     private Frame SnapshotLocked(string owner, DateTimeOffset now) => new(now.ToUnixTimeMilliseconds(),
-        plans.Values.Where(p => p.Owner == owner && p.Started.HasValue).Select(p => Sample(p, now)).ToArray());
+        plans.Values.Where(p => p.Owner == owner && p.Started.HasValue && !p.Returned.HasValue)
+            .Select(p => Sample(p, now)).ToArray());
     private static Position Sample(Plan p, DateTimeOffset now)
     {
         int last = p.Path.Length / 2 - 1;
-        double progress = Math.Clamp((now - p.Started!.Value).TotalSeconds / p.StepSeconds, 0, last);
+        bool returning = p.Returning.HasValue;
+        double progress = returning
+            ? Math.Clamp(last - (now - p.Returning!.Value).TotalSeconds / p.StepSeconds, 0, last)
+            : Math.Clamp((now - p.Started!.Value).TotalSeconds / p.StepSeconds, 0, last);
         int from = (int)progress, to = Math.Min(from + 1, last);
         float fraction = (float)(progress - from);
         float x0 = p.Path[from * 2], x1 = p.Path[to * 2];
         float y0 = p.Path[from * 2 + 1] + .5f * (p.Path[from * 2] & 1);
         float y1 = p.Path[to * 2 + 1] + .5f * (p.Path[to * 2] & 1);
         return new(p.Id, MathF.Round(x0 + (x1 - x0) * fraction, 4),
-            MathF.Round(y0 + (y1 - y0) * fraction, 4), progress >= last);
+            MathF.Round(y0 + (y1 - y0) * fraction, 4), !returning && progress >= last)
+            { B = returning, D = returning && progress <= 0 };
     }
     private void Prune()
     {
@@ -138,17 +187,25 @@ public sealed class ArmyMovementService : BackgroundService
             lock (gate)
             {
                 Prune();
-                foreach (string owner in plans.Values.Where(p => p.Started.HasValue).Select(p => p.Owner).Distinct())
+                foreach (string owner in plans.Values.Where(p => p.Started.HasValue && !p.Returned.HasValue).Select(p => p.Owner).Distinct())
                 {
                     var frame = SnapshotLocked(owner, DateTimeOffset.UtcNow);
-                    var changed = frame.P.Where(p => !completed.Contains(p.I)).ToArray();
+                    var changed = frame.P.Where(p => !p.A || !completed.Contains(p.I)).ToArray();
                     if (changed.Length > 0) frames.Add((owner, new(frame.T, changed)));
                 }
+                bool anyReturned = false;
+                foreach (var plan in plans.Values.Where(p => p.Returning.HasValue && !p.Returned.HasValue &&
+                    Sample(p, DateTimeOffset.UtcNow).D))
+                {
+                    plan.Returned = DateTimeOffset.UtcNow;
+                    anyReturned = true;
+                }
+                if (anyReturned) Save();
             }
             foreach (var item in frames)
             {
                 await hub.Clients.Group(Group(item.Owner)).SendAsync("ArmyFrame", item.Frame, stoppingToken);
-                foreach (var position in item.Frame.P.Where(p => p.A)) completed.Add(position.I);
+                foreach (var position in item.Frame.P.Where(p => p.A || p.D)) completed.Add(position.I);
             }
             }
             finally { publishGate.Release(); }

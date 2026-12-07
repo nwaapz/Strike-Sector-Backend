@@ -246,6 +246,23 @@ public sealed class MapController : ControllerBase
         catch (InvalidOperationException ex) { return Conflict(ex.Message); }
     }
 
+    [HttpPost("armies/{id:long}/return")]
+    public async Task<IActionResult> ReturnArmy(long id,
+        [FromServices] StrikeSector.World.Api.Hosted.ArmyMovementService armies)
+    {
+        string? owner = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(owner)) return Unauthorized();
+        try { await armies.ReturnAndPublishAsync(owner, id); return Ok(); }
+        catch (InvalidOperationException ex) { return Conflict(ex.Message); }
+    }
+
+    [HttpGet("armies/history")]
+    public IActionResult ArmyHistory([FromServices] StrikeSector.World.Api.Hosted.ArmyMovementService armies)
+    {
+        string? owner = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return string.IsNullOrEmpty(owner) ? Unauthorized() : Ok(armies.History(owner));
+    }
+
     private static bool CanEnter(int x, int y, WorldBounds bounds,
         IReadOnlyDictionary<(int X, int Y), TerrainPaintKind> paint, bool canAllLand, bool canAllWater)
     {
