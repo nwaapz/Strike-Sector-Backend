@@ -72,12 +72,14 @@ public sealed class WorldPlayerService
     }
 
     public async Task<IReadOnlyList<WorldStartingCityDto>> ListAvailableStartingCitiesAsync(
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, int offset = 0, int limit = 100)
     {
         return await _db.Settlements.AsNoTracking()
             .Where(s => s.OwnerPlayFabId == null
                 && !_db.Players.Any(p => p.X == s.X && p.Y == s.Y))
             .OrderBy(s => s.Name)
+            .ThenBy(s => s.Id)
+            .Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 100))
             .Select(s => new WorldStartingCityDto(s.Id, s.Name, s.X, s.Y))
             .ToListAsync(cancellationToken);
     }

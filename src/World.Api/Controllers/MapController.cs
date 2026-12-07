@@ -53,9 +53,9 @@ public sealed class MapController : ControllerBase
 
     [HttpGet("starting-cities")]
     public async Task<ActionResult<IReadOnlyList<WorldStartingCityDto>>> GetStartingCities(
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 100)
     {
-        return Ok(await _players.ListAvailableStartingCitiesAsync(cancellationToken));
+        return Ok(await _players.ListAvailableStartingCitiesAsync(cancellationToken, offset, limit));
     }
 
     [HttpPost("starting-city")]

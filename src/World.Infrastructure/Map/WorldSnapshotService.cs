@@ -70,6 +70,40 @@ public sealed class WorldSnapshotService
         };
     }
 
+    public async Task<bool> HasPlayerAsync(string playFabId, CancellationToken cancellationToken)
+    {
+        return await _db.Players.AsNoTracking().AnyAsync(p => p.PlayFabId == playFabId, cancellationToken);
+    }
+
+    public async Task<WorldSnapshotDto> BuildPreviewAsync(CancellationToken cancellationToken)
+    {
+        var bounds = await _bounds.GetAsync(cancellationToken);
+        var paint = await _paint.GetMapAsync(cancellationToken);
+        var players = await _players.ListAsync(cancellationToken);
+        var settlements = await _db.Settlements.AsNoTracking()
+            .Select(s => new WorldSettlementDto(s.Id, s.Name, s.X, s.Y, s.OwnerPlayFabId))
+            .ToListAsync(cancellationToken);
+
+        return new WorldSnapshotDto
+        {
+            Bounds = new WorldSnapshotBoundsDto
+            {
+                MinX = bounds.MinX, MinY = bounds.MinY, MaxX = bounds.MaxX, MaxY = bounds.MaxY,
+                StretchX = bounds.StretchX, StretchY = bounds.StretchY,
+                GeoId = WorldGeo.Normalize(bounds.GeoId), InlandWater = bounds.InlandWater,
+                OutsideBlack = bounds.OutsideBlack
+            },
+            Self = null,
+            Players = players.Select(p => new WorldSnapshotPlayerDto
+            {
+                PlayFabId = p.PlayFabId, DisplayName = p.DisplayName, X = p.X, Y = p.Y
+            }).ToList(),
+            Settlements = settlements,
+            LandBits = Convert.ToBase64String(PackBits(bounds, paint, TerrainPaintKind.Land)),
+            VoidBits = Convert.ToBase64String(PackBits(bounds, paint, TerrainPaintKind.Void))
+        };
+    }
+
     private static byte[] PackBits(
         WorldBounds bounds,
         IReadOnlyDictionary<(int X, int Y), TerrainPaintKind> paint,

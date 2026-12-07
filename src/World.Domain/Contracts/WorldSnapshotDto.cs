@@ -3,7 +3,7 @@ namespace StrikeSector.World.Domain.Contracts;
 public sealed class WorldSnapshotDto
 {
     public WorldSnapshotBoundsDto Bounds { get; init; } = new();
-    public WorldPlayerPositionDto Self { get; init; } = new(string.Empty, 0, 0, false, []);
+    public WorldPlayerPositionDto? Self { get; init; }
     public IReadOnlyList<WorldSnapshotPlayerDto> Players { get; init; } = [];
     public IReadOnlyList<WorldPlayerResourceDto> Resources { get; init; } = [];
     public IReadOnlyList<WorldSettlementDto> Settlements { get; init; } = [];

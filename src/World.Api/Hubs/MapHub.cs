@@ -29,11 +29,17 @@ public sealed class MapHub : Hub
 
         try
         {
-            var snapshot = await _snapshot.BuildAsync(playFabId, displayName, Context.ConnectionAborted);
+            bool hasPlayer = await _snapshot.HasPlayerAsync(playFabId, Context.ConnectionAborted);
+            var snapshot = hasPlayer
+                ? await _snapshot.BuildAsync(playFabId, displayName, Context.ConnectionAborted)
+                : await _snapshot.BuildPreviewAsync(Context.ConnectionAborted);
             await Clients.Caller.SendAsync("WorldSnapshot", snapshot, Context.ConnectionAborted);
-            await Groups.AddToGroupAsync(Context.ConnectionId,
-                StrikeSector.World.Api.Hosted.ArmyMovementService.Group(playFabId));
-            await Clients.Caller.SendAsync("ArmyFrame", _armies.Snapshot(playFabId), Context.ConnectionAborted);
+            if (hasPlayer)
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId,
+                    StrikeSector.World.Api.Hosted.ArmyMovementService.Group(playFabId));
+                await Clients.Caller.SendAsync("ArmyFrame", _armies.Snapshot(playFabId), Context.ConnectionAborted);
+            }
         }
         catch (InvalidOperationException ex)
         {
