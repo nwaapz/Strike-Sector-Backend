@@ -74,7 +74,7 @@ public sealed class ArmyMovementService : BackgroundService
                 id = Launch(owner, token);
                 var plan = plans[token];
                 var time = retry ? DateTimeOffset.UtcNow : plan.Started!.Value;
-                frame = new(time.ToUnixTimeMilliseconds(), [Sample(plan, time)]);
+                frame = new(time.ToUnixTimeMilliseconds(), [Sample(plan, time) with { R = plan.Path }]);
             }
             await hub.Clients.Group(Group(owner)).SendAsync("ArmyFrame", frame);
             return id;
@@ -90,11 +90,20 @@ public sealed class ArmyMovementService : BackgroundService
             plans.Where(p => p.Value.Started.HasValue).ToDictionary(p => p.Key, p => p.Value), json));
         File.Move(temporary, statePath, true);
     }
-    public record Position(long I, float X, float Y, bool A);
+    public record Position(long I, float X, float Y, bool A)
+    {
+        public int[]? R { get; init; }
+    }
     public record Frame(long T, Position[] P);
     public Frame Snapshot(string owner)
     {
-        lock (gate) return SnapshotLocked(owner, DateTimeOffset.UtcNow);
+        lock (gate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            return new(now.ToUnixTimeMilliseconds(), plans.Values
+                .Where(p => p.Owner == owner && p.Started.HasValue)
+                .Select(p => Sample(p, now) with { R = p.Path }).ToArray());
+        }
     }
     private Frame SnapshotLocked(string owner, DateTimeOffset now) => new(now.ToUnixTimeMilliseconds(),
         plans.Values.Where(p => p.Owner == owner && p.Started.HasValue).Select(p => Sample(p, now)).ToArray());
