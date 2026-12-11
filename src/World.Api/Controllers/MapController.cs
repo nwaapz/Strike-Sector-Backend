@@ -86,6 +86,32 @@ public sealed class MapController : ControllerBase
 
     public sealed record ChooseStartingCityRequest(Guid CityId);
 
+    [HttpGet("cities/{cityId:guid}/resources")]
+    public async Task<IActionResult> GetCityResources(Guid cityId, CancellationToken cancellationToken)
+    {
+        var city = await _db.Settlements.AsNoTracking()
+            .Where(s => s.Id == cityId)
+            .Select(s => new { s.Id, s.OwnerPlayFabId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (city is null) return NotFound("City no longer exists.");
+
+        var resources = await _db.ResourceDefinitions.AsNoTracking()
+            .OrderBy(r => r.SortOrder)
+            .Select(resource => new
+            {
+                resource.Name,
+                Amount = city.OwnerPlayFabId == null ? 0L : _db.PlayerResources
+                    .Where(wallet => wallet.PlayFabId == city.OwnerPlayFabId && wallet.ResourceDefinitionId == resource.Id)
+                    .Select(wallet => (long?)wallet.Amount).FirstOrDefault() ?? 0L,
+                ProductionPerTick = _db.SettlementProduction
+                    .Where(rate => rate.SettlementId == city.Id && rate.ResourceDefinitionId == resource.Id)
+                    .Select(rate => (int?)rate.AmountPerTick).FirstOrDefault()
+                    ?? resource.ProductionAmountPerTick
+            })
+            .ToListAsync(cancellationToken);
+        return Ok(new { CityId = city.Id, Resources = resources });
+    }
+
     [HttpGet("bounds")]
     public async Task<ActionResult<WorldBoundsDto>> GetBounds(CancellationToken cancellationToken)
     {
