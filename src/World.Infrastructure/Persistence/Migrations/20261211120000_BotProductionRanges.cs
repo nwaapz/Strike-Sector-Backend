@@ -1,9 +1,13 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using StrikeSector.World.Infrastructure.Persistence;
 
 #nullable disable
 
 namespace World.Infrastructure.Persistence.Migrations;
 
+[DbContext(typeof(WorldDbContext))]
+[Migration("20261211120000_BotProductionRanges")]
 public partial class BotProductionRanges : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
