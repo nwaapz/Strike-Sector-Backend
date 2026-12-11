@@ -6,7 +6,7 @@
 
 <div class="panel panel-wide">
     <h1>Server Config</h1>
-    <p class="hint">Each resource's tick interval applies to all cities. The starting amount seeds new city production; changing it does not overwrite existing city amounts or upgrades. Seconds per tick of 0 pauses that resource. Initial wallet balances are set in Players Config.</p>
+    <p class="hint">Each resource's tick interval applies to all cities. The starting amount seeds new city production. The bot minimum and maximum are used by the randomize button on the Settlements page. Seconds per tick of 0 pauses that resource.</p>
 
     @if (!string.IsNullOrEmpty(Model.Message))
     {
@@ -27,6 +27,8 @@
                         <th>Name</th>
                         <th>Global seconds per tick</th>
                         <th>Starting city amount per tick</th>
+                        <th>Bot minimum</th>
+                        <th>Bot maximum</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -53,6 +55,8 @@
                             <input asp-for="Rows[i].ProductionAmountPerTick" type="number" min="0" step="1"
                                    title="Initial production per tick for new cities; existing cities keep their current amount" />
                         </td>
+                        <td><input asp-for="Rows[i].ProductionMinimumAmountPerTick" type="number" min="0" step="1" /></td>
+                        <td><input asp-for="Rows[i].ProductionMaximumAmountPerTick" type="number" min="0" step="1" /></td>
                     </tr>
                 }
                 </tbody>

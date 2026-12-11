@@ -352,7 +352,13 @@ button {
 .action-row input[type=number] { width: 9rem; }
 .manual-place-form { display: grid; gap: .55rem; max-width: 42rem; margin-top: 1rem; }
 .manual-place-form textarea { width: 100%; resize: vertical; }
-.table-scroll { overflow-x: auto; margin-top: 1.25rem; }
+.table-scroll {
+    overflow-x: auto;
+    margin-top: 1.25rem;
+    /* Regular admin pages live inside a flex column. Do not let the city
+       table collapse to zero height when the page is taller than the viewport. */
+    flex: 0 0 auto;
+}
 .pagination { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; margin: 1rem 0; }
 .pagination a { padding: .45rem .75rem; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; }
 .pagination select { width: auto; margin-left: .25rem; }

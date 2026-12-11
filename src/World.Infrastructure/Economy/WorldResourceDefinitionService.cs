@@ -62,7 +62,9 @@ public sealed class WorldResourceDefinitionService
             IconPath = iconPath.Trim(),
             InitialAmount = initialAmount,
             SortOrder = maxOrder + 1,
-            ProductionAmountPerTick = 1
+            ProductionAmountPerTick = 1,
+            ProductionMinimumAmountPerTick = 1,
+            ProductionMaximumAmountPerTick = 1
         };
         _db.ResourceDefinitions.Add(resource);
         await _db.SaveChangesAsync(cancellationToken);
@@ -135,7 +137,7 @@ public sealed class WorldResourceDefinitionService
     }
 
     public async Task<(bool Ok, string? Error)> UpdateProductionAsync(
-        IReadOnlyList<(Guid Id, int IntervalSeconds, int AmountPerTick)> rows,
+        IReadOnlyList<(Guid Id, int IntervalSeconds, int AmountPerTick, int MinimumAmountPerTick, int MaximumAmountPerTick)> rows,
         CancellationToken cancellationToken)
     {
         foreach (var row in rows)
@@ -144,6 +146,10 @@ public sealed class WorldResourceDefinitionService
                 return (false, "Seconds per tick cannot be negative.");
             if (row.AmountPerTick < 0)
                 return (false, "Amount per tick cannot be negative.");
+            if (row.MinimumAmountPerTick < 0 || row.MaximumAmountPerTick < 0)
+                return (false, "Bot production amounts cannot be negative.");
+            if (row.MinimumAmountPerTick > row.MaximumAmountPerTick)
+                return (false, "Bot production minimum cannot exceed maximum.");
         }
 
         var ids = rows.Select(r => r.Id).Distinct().ToList();
@@ -170,6 +176,8 @@ public sealed class WorldResourceDefinitionService
             }
             def.ProductionIntervalSeconds = row.IntervalSeconds;
             def.ProductionAmountPerTick = row.AmountPerTick;
+            def.ProductionMinimumAmountPerTick = row.MinimumAmountPerTick;
+            def.ProductionMaximumAmountPerTick = row.MaximumAmountPerTick;
             if (row.IntervalSeconds == 0)
                 def.LastProductionAt = null;
         }

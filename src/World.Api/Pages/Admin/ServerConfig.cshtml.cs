@@ -39,7 +39,8 @@ public sealed class ServerConfigModel : PageModel
             return RedirectToPage();
         }
         var payload = Rows
-            .Select(r => (r.Id, r.ProductionIntervalSeconds, r.ProductionAmountPerTick))
+            .Select(r => (r.Id, r.ProductionIntervalSeconds, r.ProductionAmountPerTick,
+                r.ProductionMinimumAmountPerTick, r.ProductionMaximumAmountPerTick))
             .ToList();
         var result = await _resources.UpdateProductionAsync(payload, cancellationToken);
         Saved = result.Ok;
@@ -55,7 +56,9 @@ public sealed class ServerConfigModel : PageModel
         {
             Id = r.Id,
             ProductionIntervalSeconds = r.ProductionIntervalSeconds,
-            ProductionAmountPerTick = r.ProductionAmountPerTick
+            ProductionAmountPerTick = r.ProductionAmountPerTick,
+            ProductionMinimumAmountPerTick = r.ProductionMinimumAmountPerTick,
+            ProductionMaximumAmountPerTick = r.ProductionMaximumAmountPerTick
         }).ToList();
     }
 
@@ -64,5 +67,7 @@ public sealed class ServerConfigModel : PageModel
         public Guid Id { get; set; }
         public int ProductionIntervalSeconds { get; set; }
         public int ProductionAmountPerTick { get; set; }
+        public int ProductionMinimumAmountPerTick { get; set; }
+        public int ProductionMaximumAmountPerTick { get; set; }
     }
 }

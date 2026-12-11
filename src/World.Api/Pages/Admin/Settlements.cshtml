@@ -11,6 +11,14 @@
     <p>@Model.Status</p>
 }
 <section class="admin-card">
+    <h2>Randomize bot production</h2>
+    <p>Assign every bot settlement a new amount per resource using the minimum and maximum configured in <a asp-page="/Admin/ServerConfig">Server Config</a>. Player-owned settlements are not changed.</p>
+    <form method="post" asp-page-handler="RandomizeBotProduction"
+          onsubmit="return confirm('Randomize production for every bot settlement? Player-owned settlements will not be changed.');">
+        <button type="submit" disabled="@(Model.Count == 0)">Randomize all bot production</button>
+    </form>
+</section>
+<section class="admin-card">
     <h2>Generate from imported places</h2>
     <p>Imported country data is the only source for new settlements. Real coordinates are mapped to the nearest free land hex; existing settlements and players are preserved.</p>
     <form method="post" asp-page-handler="GenerateImported" class="action-row">

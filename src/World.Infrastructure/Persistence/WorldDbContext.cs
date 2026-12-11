@@ -168,6 +168,8 @@ public sealed class WorldDbContext : DbContext
                 .HasFilter("\"PaintDigit\" IS NOT NULL");
             entity.Property(r => r.ProductionIntervalSeconds).HasDefaultValue(0);
             entity.Property(r => r.ProductionAmountPerTick).HasDefaultValue(1);
+            entity.Property(r => r.ProductionMinimumAmountPerTick).HasDefaultValue(1);
+            entity.Property(r => r.ProductionMaximumAmountPerTick).HasDefaultValue(1);
             entity.ToTable("ResourceDefinitions");
         });
 

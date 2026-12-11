@@ -20,6 +20,10 @@ public sealed class WorldResourceDefinition
     /// <summary>Starting city production; existing city amounts and upgrades are independent.</summary>
     public int ProductionAmountPerTick { get; set; } = 1;
 
+    /// <summary>Inclusive range used when the admin randomizes bot-city production.</summary>
+    public int ProductionMinimumAmountPerTick { get; set; } = 1;
+    public int ProductionMaximumAmountPerTick { get; set; } = 1;
+
     /// <summary>Last grant time. Null means the clock has not been armed yet.</summary>
     public DateTimeOffset? LastProductionAt { get; set; }
 

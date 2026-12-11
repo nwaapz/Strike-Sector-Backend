@@ -200,6 +200,44 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
         return RedirectToPage();
     }
 
+    public async Task<IActionResult> OnPostRandomizeBotProductionAsync(CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await WorldResourceProductionProcessor.LockWorldAsync(db, ct);
+        var resources = await db.ResourceDefinitions.AsNoTracking().ToListAsync(ct);
+        var bots = await db.Settlements.Where(s => s.OwnerPlayFabId == null)
+            .Include(s => s.Production).ToListAsync(ct);
+
+        foreach (var settlement in bots)
+        {
+            foreach (var resource in resources)
+            {
+                var rate = settlement.Production.SingleOrDefault(p => p.ResourceDefinitionId == resource.Id);
+                if (rate is null)
+                {
+                    rate = new WorldSettlementProduction
+                    {
+                        SettlementId = settlement.Id,
+                        ResourceDefinitionId = resource.Id,
+                        IntervalSeconds = Math.Max(1, resource.ProductionIntervalSeconds)
+                    };
+                    settlement.Production.Add(rate);
+                    db.SettlementProduction.Add(rate);
+                }
+
+                rate.AmountPerTick = (int)Random.Shared.NextInt64(
+                    resource.ProductionMinimumAmountPerTick,
+                    (long)resource.ProductionMaximumAmountPerTick + 1);
+                rate.IntervalSeconds = Math.Max(1, resource.ProductionIntervalSeconds);
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        Status = $"Randomized production for {bots.Count} bot settlements using each resource's configured range.";
+        return RedirectToPage();
+    }
+
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
