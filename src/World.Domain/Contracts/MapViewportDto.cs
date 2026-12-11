@@ -22,7 +22,7 @@ public sealed record MapViewportDto(IReadOnlyList<TileDto> Tiles);
 
 public sealed record WorldBoundsDto(int MinX, int MinY, int MaxX, int MaxY);
 
-public sealed record WorldPlayerResourceDto(string Name, long Amount);
+public sealed record WorldPlayerResourceDto(string Name, long Amount, int ProductionPerTick = 0);
 
 public sealed record WorldPlayerPositionDto(
     string PlayFabId,

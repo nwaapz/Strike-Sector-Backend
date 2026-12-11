@@ -115,10 +115,20 @@ public sealed class WorldPlayerService
                 _db.ResourceDefinitions,
                 row => row.ResourceDefinitionId,
                 def => def.Id,
-                (row, def) => new { row.Amount, def.Name, def.SortOrder })
-            .OrderBy(x => x.SortOrder)
-            .ThenBy(x => x.Name)
-            .Select(x => new WorldPlayerResourceDto(x.Name, x.Amount))
+                (row, def) => new { row.Amount, def.Id, def.Name, def.SortOrder })
+            .GroupJoin(
+                from settlement in _db.Settlements
+                where settlement.OwnerPlayFabId == playFabId
+                from production in settlement.Production
+                select production,
+                walletRow => walletRow.Id,
+                production => production.ResourceDefinitionId,
+                (walletRow, productionRows) => new { walletRow, productionRows })
+            .OrderBy(x => x.walletRow.SortOrder)
+            .ThenBy(x => x.walletRow.Name)
+            .SelectMany(x => x.productionRows.DefaultIfEmpty(),
+                (x, production) => new WorldPlayerResourceDto(
+                    x.walletRow.Name, x.walletRow.Amount, production == null ? 0 : production.AmountPerTick))
             .ToListAsync(cancellationToken);
         await _cache.SetJsonAsync(key, wallet, cancellationToken);
         return wallet;
