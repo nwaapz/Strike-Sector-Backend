@@ -182,7 +182,7 @@ public sealed class MapController : ControllerBase
             Resources = wallet.Select(r => new UnitResourceDto { Name = r.Name, Amount = r.Amount }).ToList(),
             Units = clan.Units.OrderBy(u => u.Id).Select(u => new UnitCatalogEntryDto
             {
-                Id = u.Id, SecondsPerHex = u.InitialSecondsPerHex,
+                Id = u.Id, DisplayName = u.DisplayName, SecondsPerHex = u.InitialSecondsPerHex,
                 IsAir = u.IsAir, IsGround = u.IsGround, IsWater = u.IsWater,
                 ReadyAmount = owned.GetValueOrDefault(u.Id),
                 Costs = u.Costs.Select(c => new UnitCostDto
@@ -293,6 +293,7 @@ public sealed class MapController : ControllerBase
     private sealed class UnitCatalogEntryDto
     {
         public string Id { get; init; } = string.Empty;
+        public string DisplayName { get; init; } = string.Empty;
         public decimal SecondsPerHex { get; init; }
         public bool IsAir { get; init; }
         public bool IsGround { get; init; }

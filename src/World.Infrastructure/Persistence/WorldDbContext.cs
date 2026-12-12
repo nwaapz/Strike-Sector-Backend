@@ -47,6 +47,7 @@ public sealed class WorldDbContext : DbContext
         modelBuilder.Entity<ClanUnit>(entity =>
         {
             entity.Property(u => u.Id).HasMaxLength(ClanUnit.MaxIdLength).ValueGeneratedNever();
+            entity.Property(u => u.DisplayName).HasMaxLength(ClanUnit.MaxDisplayNameLength).IsRequired();
             entity.Property(u => u.InitialSecondsPerHex).HasPrecision(12, 2);
             entity.HasOne<UnitClan>().WithMany(c => c.Units).HasForeignKey(u => u.ClanId);
             entity.ToTable(table =>

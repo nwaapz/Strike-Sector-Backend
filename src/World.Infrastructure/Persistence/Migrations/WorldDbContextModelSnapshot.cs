@@ -534,6 +534,11 @@ namespace World.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ClanId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 

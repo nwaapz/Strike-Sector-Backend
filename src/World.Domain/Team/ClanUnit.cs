@@ -3,7 +3,9 @@ namespace StrikeSector.World.Domain.Team;
 public sealed class ClanUnit
 {
     public const int MaxIdLength = 64;
+    public const int MaxDisplayNameLength = 80;
     public string Id { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
     public Guid ClanId { get; set; }
     public decimal InitialSecondsPerHex { get; set; }
     public bool IsAir { get; set; }

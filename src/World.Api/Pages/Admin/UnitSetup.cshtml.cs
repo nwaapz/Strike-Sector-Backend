@@ -22,6 +22,7 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
     {
         public Guid ClanId { get; set; }
         public string? Id { get; set; }
+        public string? DisplayName { get; set; }
         public decimal InitialSecondsPerHex { get; set; } = 60;
         public bool IsAir { get; set; }
         public bool IsGround { get; set; }
@@ -69,7 +70,7 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
         }
         db.ClanUnits.Add(new ClanUnit
         {
-            Id = id, ClanId = NewUnit.ClanId, InitialSecondsPerHex = NewUnit.InitialSecondsPerHex,
+            Id = id, DisplayName = NormalizeDisplayName(NewUnit.DisplayName, id), ClanId = NewUnit.ClanId, InitialSecondsPerHex = NewUnit.InitialSecondsPerHex,
             IsAir = NewUnit.IsAir, IsGround = NewUnit.IsGround, IsWater = NewUnit.IsWater,
             Costs = ToCosts(NewUnit.Costs, id),
             CreatedAt = DateTimeOffset.UtcNow
@@ -87,6 +88,7 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
         originalId = originalId?.Trim() ?? string.Empty;
         SubmittedUnitId = originalId;
         unit.Id = unit.Id?.Trim();
+        unit.DisplayName = unit.DisplayName?.Trim();
         SubmittedClanId = unit.ClanId;
         ValidateUnit(unit, "Unit");
 
@@ -113,10 +115,11 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
             await db.SaveChangesAsync(ct);
             existing = new ClanUnit
             {
-                Id = unit.Id!, ClanId = unit.ClanId, CreatedAt = existing.CreatedAt
+                Id = unit.Id!, DisplayName = NormalizeDisplayName(unit.DisplayName, unit.Id!), ClanId = unit.ClanId, CreatedAt = existing.CreatedAt
             };
             db.ClanUnits.Add(existing);
         }
+        existing.DisplayName = NormalizeDisplayName(unit.DisplayName, unit.Id!);
         existing.InitialSecondsPerHex = unit.InitialSecondsPerHex;
         existing.IsAir = unit.IsAir;
         existing.IsGround = unit.IsGround;
@@ -134,6 +137,8 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
         string id = unit.Id?.Trim() ?? string.Empty;
         if (id.Length == 0 || id.Length > ClanUnit.MaxIdLength)
             ModelState.AddModelError($"{prefix}.Id", $"Enter a unit ID between 1 and {ClanUnit.MaxIdLength} characters.");
+        if ((unit.DisplayName?.Trim().Length ?? 0) > ClanUnit.MaxDisplayNameLength)
+            ModelState.AddModelError($"{prefix}.DisplayName", $"Display name must be {ClanUnit.MaxDisplayNameLength} characters or fewer.");
         if (unit.InitialSecondsPerHex < 0.01m || unit.InitialSecondsPerHex > 9999999999.99m
             || decimal.Round(unit.InitialSecondsPerHex, 2) != unit.InitialSecondsPerHex)
             ModelState.AddModelError($"{prefix}.InitialSecondsPerHex", "Enter positive seconds per hex with at most two decimal places.");
@@ -170,6 +175,9 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
         {
             UnitId = unitId, ResourceDefinitionId = c.ResourceDefinitionId, Amount = c.Amount
         }).ToList();
+
+    private static string NormalizeDisplayName(string? displayName, string unitId) =>
+        string.IsNullOrWhiteSpace(displayName) ? unitId : displayName.Trim();
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {

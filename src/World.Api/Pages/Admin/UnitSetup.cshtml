@@ -42,6 +42,8 @@
                                 <input type="hidden" name="unit.ClanId" value="@clan.Id" />
                                 <label>Unit ID</label>
                                 <input name="unit.Id" value="@unit.Id" maxlength="@ClanUnit.MaxIdLength" required />
+                                <label>Display name</label>
+                                <input name="unit.DisplayName" value="@unit.DisplayName" maxlength="@ClanUnit.MaxDisplayNameLength" placeholder="Defaults to unit ID" />
                                 <label>Initial travel time (seconds per hex)</label>
                                 <input name="unit.InitialSecondsPerHex" type="number" value="@unit.InitialSecondsPerHex.ToString(System.Globalization.CultureInfo.InvariantCulture)" min="0.01" max="9999999999.99" step="0.01" required />
                                 <fieldset class="unit-costs">
@@ -86,6 +88,8 @@
                         }
                         <label for="@fieldId-id">Unit ID</label>
                         <input id="@fieldId-id" name="NewUnit.Id" value="@input.Id" maxlength="@ClanUnit.MaxIdLength" required placeholder="Enter unit ID" />
+                        <label for="@fieldId-display-name">Display name</label>
+                        <input id="@fieldId-display-name" name="NewUnit.DisplayName" value="@input.DisplayName" maxlength="@ClanUnit.MaxDisplayNameLength" placeholder="Defaults to unit ID" />
                         <label for="@fieldId-seconds">Initial travel time (seconds per hex)</label>
                         <input id="@fieldId-seconds" name="NewUnit.InitialSecondsPerHex" type="number" value="@input.InitialSecondsPerHex.ToString(System.Globalization.CultureInfo.InvariantCulture)" min="0.01" max="9999999999.99" step="0.01" required />
                         <fieldset class="unit-costs">
