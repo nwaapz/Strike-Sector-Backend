@@ -47,6 +47,17 @@ public sealed class ArmyMovementService : BackgroundService
             return token;
         }
     }
+    public string GetDeck(string owner, string token)
+    {
+        lock (gate)
+        {
+            if (!plans.TryGetValue(token, out var plan) || plan.Owner != owner)
+                throw new InvalidOperationException("Preview again before attacking.");
+            if (!plan.Started.HasValue && plan.Expires < DateTimeOffset.UtcNow)
+                throw new InvalidOperationException("Attack preview expired.");
+            return plan.Deck;
+        }
+    }
     public long Launch(string owner, string token)
     {
         lock (gate)

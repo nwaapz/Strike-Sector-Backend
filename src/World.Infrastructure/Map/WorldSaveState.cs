@@ -7,7 +7,7 @@ internal static class WorldSaveState
 {
     // Parents precede dependents so restoration also works with immediate foreign keys.
     private static readonly string[] Tables =
-        ["ResourceDefinitions", "Players", "Tiles", "Stations", "ScheduledEvents", "PlayerResources",
+        ["ResourceDefinitions", "Players", "PlayerUnits", "UnitBuildOrders", "ArmyUnitReservations", "Tiles", "Stations", "ScheduledEvents", "PlayerResources",
          "Settlements", "SettlementProduction"];
 
     public static async Task<string> CaptureAsync(WorldDbContext db, CancellationToken ct)

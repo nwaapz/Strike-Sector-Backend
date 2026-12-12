@@ -562,6 +562,52 @@ namespace World.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.ClanUnitCost", b =>
+                {
+                    b.Property<string>("UnitId").HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<Guid>("ResourceDefinitionId").HasColumnType("uuid");
+                    b.Property<long>("Amount").HasColumnType("bigint");
+                    b.HasKey("UnitId", "ResourceDefinitionId");
+                    b.HasIndex("ResourceDefinitionId");
+                    b.ToTable("ClanUnitCosts", t => t.HasCheckConstraint("CK_ClanUnitCosts_Amount", "\"Amount\" >= 0"));
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.WorldPlayerUnit", b =>
+                {
+                    b.Property<string>("PlayFabId").HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<string>("UnitId").HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<long>("Amount").HasColumnType("bigint");
+                    b.HasKey("PlayFabId", "UnitId");
+                    b.HasIndex("UnitId");
+                    b.ToTable("PlayerUnits", t => t.HasCheckConstraint("CK_PlayerUnits_Amount", "\"Amount\" >= 0"));
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.WorldArmyUnitReservation", b =>
+                {
+                    b.Property<string>("Token").HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<string>("PlayFabId").HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<string>("UnitId").HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<long>("Amount").HasColumnType("bigint");
+                    b.HasKey("Token", "PlayFabId", "UnitId");
+                    b.HasIndex("PlayFabId");
+                    b.HasIndex("UnitId");
+                    b.ToTable("ArmyUnitReservations");
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.WorldUnitBuildOrder", b =>
+                {
+                    b.Property<string>("OrderId").HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<string>("PlayFabId").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<string>("UnitId").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<int>("AmountBuilt").HasColumnType("integer");
+                    b.Property<long>("ReadyAmount").HasColumnType("bigint");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+                    b.HasKey("OrderId");
+                    b.HasIndex("PlayFabId");
+                    b.HasIndex("UnitId");
+                    b.ToTable("UnitBuildOrders");
+                });
+
             modelBuilder.Entity("StrikeSector.World.Domain.Team.UnitClan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -677,6 +723,39 @@ namespace World.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ClanId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.ClanUnitCost", b =>
+                {
+                    b.HasOne("StrikeSector.World.Domain.Team.ClanUnit", null)
+                        .WithMany("Costs")
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                    b.HasOne("StrikeSector.World.Domain.Economy.WorldResourceDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("ResourceDefinitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.WorldPlayerUnit", b =>
+                {
+                    b.HasOne("StrikeSector.World.Domain.Map.WorldPlayer", null).WithMany().HasForeignKey("PlayFabId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.HasOne("StrikeSector.World.Domain.Team.ClanUnit", null).WithMany().HasForeignKey("UnitId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.WorldArmyUnitReservation", b =>
+                {
+                    b.HasOne("StrikeSector.World.Domain.Map.WorldPlayer", null).WithMany().HasForeignKey("PlayFabId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.HasOne("StrikeSector.World.Domain.Team.ClanUnit", null).WithMany().HasForeignKey("UnitId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.WorldUnitBuildOrder", b =>
+                {
+                    b.HasOne("StrikeSector.World.Domain.Map.WorldPlayer", null).WithMany().HasForeignKey("PlayFabId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.HasOne("StrikeSector.World.Domain.Team.ClanUnit", null).WithMany().HasForeignKey("UnitId").OnDelete(DeleteBehavior.Cascade).IsRequired();
                 });
 
             modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldMap", b =>
@@ -699,6 +778,11 @@ namespace World.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("StrikeSector.World.Domain.Team.UnitClan", b =>
                 {
                     b.Navigation("Units");
+                });
+
+            modelBuilder.Entity("StrikeSector.World.Domain.Team.ClanUnit", b =>
+                {
+                    b.Navigation("Costs");
                 });
 #pragma warning restore 612, 618
         }

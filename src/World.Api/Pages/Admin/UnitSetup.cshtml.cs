@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using StrikeSector.World.Domain.Team;
+using StrikeSector.World.Domain.Economy;
 using StrikeSector.World.Infrastructure.Economy;
 using StrikeSector.World.Infrastructure.Persistence;
 
@@ -12,8 +13,10 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
     [BindProperty] public string? ClanName { get; set; }
     [TempData] public string? Message { get; set; }
     public List<UnitClan> Clans { get; private set; } = [];
+    public List<WorldResourceDefinition> Resources { get; private set; } = [];
     [BindProperty] public UnitInput NewUnit { get; set; } = new();
     public Guid? SubmittedClanId { get; private set; }
+    public string? SubmittedUnitId { get; private set; }
 
     public sealed class UnitInput
     {
@@ -23,14 +26,25 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
         public bool IsAir { get; set; }
         public bool IsGround { get; set; }
         public bool IsWater { get; set; }
+        public List<UnitCostInput> Costs { get; set; } = [];
     }
 
-    public async Task OnGetAsync(CancellationToken ct) =>
-        Clans = await db.UnitClans.AsNoTracking().Include(c => c.Units)
+    public sealed class UnitCostInput
+    {
+        public Guid ResourceDefinitionId { get; set; }
+        public long Amount { get; set; }
+    }
+
+    public async Task OnGetAsync(CancellationToken ct)
+    {
+        await LoadResourcesAsync(ct);
+        Clans = await db.UnitClans.AsNoTracking().Include(c => c.Units).ThenInclude(u => u.Costs)
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).ToListAsync(ct);
+    }
 
     public async Task<IActionResult> OnPostAddUnitAsync(CancellationToken ct)
     {
+        await LoadResourcesAsync(ct);
         SubmittedClanId = NewUnit.ClanId;
         string id = NewUnit.Id?.Trim() ?? string.Empty;
         if (id.Length == 0 || id.Length > ClanUnit.MaxIdLength)
@@ -40,6 +54,7 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
             ModelState.AddModelError("NewUnit.InitialSecondsPerHex", "Enter positive seconds per hex with at most two decimal places.");
         if (!NewUnit.IsAir && !NewUnit.IsGround && !NewUnit.IsWater)
             ModelState.AddModelError("NewUnit.IsAir", "Select at least one movement type.");
+        ValidateCosts(NewUnit.Costs, "NewUnit.Costs");
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await WorldResourceProductionProcessor.LockWorldAsync(db, ct);
@@ -56,6 +71,7 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
         {
             Id = id, ClanId = NewUnit.ClanId, InitialSecondsPerHex = NewUnit.InitialSecondsPerHex,
             IsAir = NewUnit.IsAir, IsGround = NewUnit.IsGround, IsWater = NewUnit.IsWater,
+            Costs = ToCosts(NewUnit.Costs, id),
             CreatedAt = DateTimeOffset.UtcNow
         });
         await db.SaveChangesAsync(ct);
@@ -67,14 +83,16 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
     public async Task<IActionResult> OnPostUpdateUnitAsync(
         string originalId, UnitInput unit, CancellationToken ct)
     {
+        await LoadResourcesAsync(ct);
         originalId = originalId?.Trim() ?? string.Empty;
+        SubmittedUnitId = originalId;
         unit.Id = unit.Id?.Trim();
         SubmittedClanId = unit.ClanId;
         ValidateUnit(unit, "Unit");
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await WorldResourceProductionProcessor.LockWorldAsync(db, ct);
-        var existing = await db.ClanUnits.SingleOrDefaultAsync(u => u.Id == originalId, ct);
+        var existing = await db.ClanUnits.Include(u => u.Costs).SingleOrDefaultAsync(u => u.Id == originalId, ct);
         if (existing is null)
             return NotFound("Unit no longer exists.");
         if (existing.ClanId != unit.ClanId)
@@ -103,6 +121,8 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
         existing.IsAir = unit.IsAir;
         existing.IsGround = unit.IsGround;
         existing.IsWater = unit.IsWater;
+        db.ClanUnitCosts.RemoveRange(existing.Costs);
+        existing.Costs = ToCosts(unit.Costs, unit.Id!);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         Message = $"Saved unit: {unit.Id}.";
@@ -119,7 +139,37 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
             ModelState.AddModelError($"{prefix}.InitialSecondsPerHex", "Enter positive seconds per hex with at most two decimal places.");
         if (!unit.IsAir && !unit.IsGround && !unit.IsWater)
             ModelState.AddModelError($"{prefix}.IsAir", "Select at least one movement type.");
+        ValidateCosts(unit.Costs, $"{prefix}.Costs");
     }
+
+    private async Task LoadResourcesAsync(CancellationToken ct) =>
+        Resources = await db.ResourceDefinitions.AsNoTracking().OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync(ct);
+
+    private void ValidateCosts(List<UnitCostInput>? costs, string prefix)
+    {
+        if (costs is null) return;
+        var known = Resources.Select(r => r.Id).ToHashSet();
+        if (costs.Count != known.Count)
+            ModelState.AddModelError(prefix, "Set a build cost for every configured resource.");
+        var seen = new HashSet<Guid>();
+        for (int i = 0; i < costs.Count; i++)
+        {
+            if (!known.Contains(costs[i].ResourceDefinitionId))
+                ModelState.AddModelError($"{prefix}[{i}].ResourceDefinitionId", "Select a configured resource.");
+            if (!seen.Add(costs[i].ResourceDefinitionId))
+                ModelState.AddModelError($"{prefix}[{i}].ResourceDefinitionId", "Each resource can appear only once.");
+            if (costs[i].Amount < 0)
+                ModelState.AddModelError($"{prefix}[{i}].Amount", "Resource cost cannot be negative.");
+        }
+        if (!seen.SetEquals(known))
+            ModelState.AddModelError(prefix, "Set a build cost for every configured resource.");
+    }
+
+    private static List<ClanUnitCost> ToCosts(List<UnitCostInput>? costs, string unitId = "") =>
+        (costs ?? []).Where(c => c.Amount > 0).Select(c => new ClanUnitCost
+        {
+            UnitId = unitId, ResourceDefinitionId = c.ResourceDefinitionId, Amount = c.Amount
+        }).ToList();
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {

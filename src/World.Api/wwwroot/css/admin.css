@@ -52,6 +52,13 @@
 .clan-unit-types { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 16px; padding: 12px; border: 1px solid #45658c; }
 .clan-unit-types label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
 .clan-unit-types input[type="checkbox"] { width: auto; margin: 0; }
+.unit-costs { min-width: 0; margin: 8px 0 12px; padding: 12px; border: 1px solid #45658c; border-radius: 6px; }
+.unit-costs legend { padding: 0 6px; color: #b9c9de; font-size: 0.9rem; font-weight: 600; }
+.unit-cost-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.unit-cost-field { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 0.82rem; }
+.unit-cost-field input[type="number"] { width: 100%; min-width: 0; margin: 0; }
+.unit-costs .hint { margin: 6px 0 0; }
+@media (max-width: 560px) { .unit-cost-grid { grid-template-columns: 1fr; } }
 
 html, body {
     height: 100%;

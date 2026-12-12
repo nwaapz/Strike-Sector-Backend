@@ -16,6 +16,10 @@ public sealed class WorldDbContext : DbContext
     public DbSet<WorldTile> Tiles => Set<WorldTile>();
     public DbSet<UnitClan> UnitClans => Set<UnitClan>();
     public DbSet<ClanUnit> ClanUnits => Set<ClanUnit>();
+    public DbSet<ClanUnitCost> ClanUnitCosts => Set<ClanUnitCost>();
+    public DbSet<WorldPlayerUnit> PlayerUnits => Set<WorldPlayerUnit>();
+    public DbSet<WorldArmyUnitReservation> ArmyUnitReservations => Set<WorldArmyUnitReservation>();
+    public DbSet<WorldUnitBuildOrder> UnitBuildOrders => Set<WorldUnitBuildOrder>();
     public DbSet<WorldStation> Stations => Set<WorldStation>();
     public DbSet<ScheduledEvent> ScheduledEvents => Set<ScheduledEvent>();
     public DbSet<WorldBounds> Bounds => Set<WorldBounds>();
@@ -50,6 +54,44 @@ public sealed class WorldDbContext : DbContext
                 table.HasCheckConstraint("CK_ClanUnits_TravelTime", "\"InitialSecondsPerHex\" > 0");
                 table.HasCheckConstraint("CK_ClanUnits_Movement", "\"IsAir\" OR \"IsGround\" OR \"IsWater\"");
             });
+        });
+        modelBuilder.Entity<ClanUnitCost>(entity =>
+        {
+            entity.HasKey(c => new { c.UnitId, c.ResourceDefinitionId });
+            entity.Property(c => c.UnitId).HasMaxLength(ClanUnit.MaxIdLength);
+            entity.HasOne<ClanUnit>().WithMany(u => u.Costs).HasForeignKey(c => c.UnitId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<WorldResourceDefinition>().WithMany().HasForeignKey(c => c.ResourceDefinitionId).OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable(table => table.HasCheckConstraint("CK_ClanUnitCosts_Amount", "\"Amount\" >= 0"));
+        });
+        modelBuilder.Entity<WorldPlayerUnit>(entity =>
+        {
+            entity.HasKey(u => new { u.PlayFabId, u.UnitId });
+            entity.Property(u => u.PlayFabId).HasMaxLength(64);
+            entity.Property(u => u.UnitId).HasMaxLength(ClanUnit.MaxIdLength);
+            entity.HasOne<WorldPlayer>().WithMany().HasForeignKey(u => u.PlayFabId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ClanUnit>().WithMany().HasForeignKey(u => u.UnitId).OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable(table => table.HasCheckConstraint("CK_PlayerUnits_Amount", "\"Amount\" >= 0"));
+        });
+        modelBuilder.Entity<WorldArmyUnitReservation>(entity =>
+        {
+            entity.HasKey(u => new { u.Token, u.PlayFabId, u.UnitId });
+            entity.Property(u => u.Token).HasMaxLength(32);
+            entity.Property(u => u.PlayFabId).HasMaxLength(64);
+            entity.Property(u => u.UnitId).HasMaxLength(ClanUnit.MaxIdLength);
+            entity.HasOne<WorldPlayer>().WithMany().HasForeignKey(u => u.PlayFabId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ClanUnit>().WithMany().HasForeignKey(u => u.UnitId).OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable("ArmyUnitReservations");
+        });
+        modelBuilder.Entity<WorldUnitBuildOrder>(entity =>
+        {
+            entity.HasKey(o => o.OrderId);
+            entity.Property(o => o.OrderId).HasMaxLength(32);
+            entity.Property(o => o.PlayFabId).HasMaxLength(64);
+            entity.Property(o => o.UnitId).HasMaxLength(ClanUnit.MaxIdLength);
+            entity.HasOne<WorldPlayer>().WithMany().HasForeignKey(o => o.PlayFabId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ClanUnit>().WithMany().HasForeignKey(o => o.UnitId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(o => o.PlayFabId);
+            entity.ToTable("UnitBuildOrders");
         });
         modelBuilder.Entity<PlayerSpawnSettings>().Property(s => s.Id).ValueGeneratedNever();
         modelBuilder.Entity<WorldTravelSettings>().Property(s => s.Id).ValueGeneratedNever();

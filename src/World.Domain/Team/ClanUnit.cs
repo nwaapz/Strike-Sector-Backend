@@ -9,5 +9,6 @@ public sealed class ClanUnit
     public bool IsAir { get; set; }
     public bool IsGround { get; set; }
     public bool IsWater { get; set; }
+    public List<ClanUnitCost> Costs { get; set; } = [];
     public DateTimeOffset CreatedAt { get; set; }
 }
