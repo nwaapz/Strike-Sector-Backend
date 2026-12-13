@@ -7,6 +7,7 @@ public sealed class ClanUnit
     public string Id { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
     public Guid ClanId { get; set; }
+    public int GenerationSeconds { get; set; }
     public decimal InitialSecondsPerHex { get; set; }
     public bool IsAir { get; set; }
     public bool IsGround { get; set; }

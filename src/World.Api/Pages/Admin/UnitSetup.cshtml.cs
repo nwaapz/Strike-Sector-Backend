@@ -22,6 +22,8 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
     {
         public Guid ClanId { get; set; }
         public string? Id { get; set; }
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+        public int GenerationSeconds { get; set; }
         public string? DisplayName { get; set; }
         public decimal InitialSecondsPerHex { get; set; } = 60;
         public bool IsAir { get; set; }
@@ -70,7 +72,7 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
         }
         db.ClanUnits.Add(new ClanUnit
         {
-            Id = id, DisplayName = NormalizeDisplayName(NewUnit.DisplayName, id), ClanId = NewUnit.ClanId, InitialSecondsPerHex = NewUnit.InitialSecondsPerHex,
+            GenerationSeconds = NewUnit.GenerationSeconds, Id = id, DisplayName = NormalizeDisplayName(NewUnit.DisplayName, id), ClanId = NewUnit.ClanId, InitialSecondsPerHex = NewUnit.InitialSecondsPerHex,
             IsAir = NewUnit.IsAir, IsGround = NewUnit.IsGround, IsWater = NewUnit.IsWater,
             Costs = ToCosts(NewUnit.Costs, id),
             CreatedAt = DateTimeOffset.UtcNow
@@ -120,6 +122,7 @@ public sealed class UnitSetupModel(WorldDbContext db) : PageModel
             db.ClanUnits.Add(existing);
         }
         existing.DisplayName = NormalizeDisplayName(unit.DisplayName, unit.Id!);
+        existing.GenerationSeconds = unit.GenerationSeconds;
         existing.InitialSecondsPerHex = unit.InitialSecondsPerHex;
         existing.IsAir = unit.IsAir;
         existing.IsGround = unit.IsGround;

@@ -176,15 +176,22 @@ public sealed class MapController : ControllerBase
             : await _players.ListWalletAsync(playerId, cancellationToken);
         var resourceNames = await _db.ResourceDefinitions.AsNoTracking()
             .ToDictionaryAsync(r => r.Id, r => r.Name, cancellationToken);
+        var activeOrders = await _db.UnitBuildOrders.AsNoTracking()
+            .Where(o => o.PlayFabId == playerId && o.DueAt.HasValue)
+            .Select(o => new { o.UnitId, o.OrderId, o.SecondsPerUnit, o.DueAt, o.Remaining })
+            .ToListAsync(cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        var progress = activeOrders.ToLookup(o => o.UnitId,
+            o => Progress(o.OrderId, o.Remaining, o.SecondsPerUnit, o.DueAt!.Value, now));
         return Ok(new UnitCatalogDto
         {
             ClanId = clan.Id, ClanName = clan.Name,
             Resources = wallet.Select(r => new UnitResourceDto { Name = r.Name, Amount = r.Amount }).ToList(),
             Units = clan.Units.OrderBy(u => u.Id).Select(u => new UnitCatalogEntryDto
             {
-                Id = u.Id, DisplayName = u.DisplayName, SecondsPerHex = u.InitialSecondsPerHex,
+                Id = u.Id, DisplayName = u.DisplayName, GenerationSeconds = u.GenerationSeconds, SecondsPerHex = u.InitialSecondsPerHex,
                 IsAir = u.IsAir, IsGround = u.IsGround, IsWater = u.IsWater,
-                ReadyAmount = owned.GetValueOrDefault(u.Id),
+                ReadyAmount = owned.GetValueOrDefault(u.Id), ActiveOrders = progress[u.Id].ToList(),
                 Costs = u.Costs.Select(c => new UnitCostDto
                 {
                     ResourceName = resourceNames.GetValueOrDefault(c.ResourceDefinitionId, "Resource"),
@@ -231,7 +238,8 @@ public sealed class MapController : ControllerBase
                     new WorldResourcesDto { Resources = replayWallet }, cancellationToken);
             }
             catch (Exception) { }
-            return Ok(new BuildUnitsResponse(unit.Id, previousOrder.AmountBuilt, currentReadyAmount, replayWallet));
+            return Ok(new BuildUnitsResponse(unit.Id, previousOrder.AmountBuilt, currentReadyAmount, replayWallet, previousOrder.DueAt.HasValue,
+                previousOrder.DueAt is { } due ? Progress(previousOrder.OrderId, previousOrder.Remaining, previousOrder.SecondsPerUnit, due, DateTimeOffset.UtcNow) : null));
         }
         if (unit.Costs.Any(c => c.Amount > long.MaxValue / request.Amount))
             return Conflict("This unit has an invalid server cost configuration.");
@@ -259,11 +267,31 @@ public sealed class MapController : ControllerBase
         }
         if (reserve.Amount > long.MaxValue - request.Amount)
             return Conflict("The unit reserve is full.");
-        reserve.Amount += request.Amount;
+        var createdAt = DateTimeOffset.UtcNow;
+        DateTimeOffset? dueAt = null;
+        var tail = await _db.UnitBuildOrders.AsNoTracking()
+            .Where(o => o.PlayFabId == playerId && o.UnitId == unit.Id && o.DueAt.HasValue)
+            .OrderByDescending(o => o.DueAt).FirstOrDefaultAsync(cancellationToken);
+        var start = createdAt;
+        if (tail?.DueAt is { } nextDue)
+        {
+            var tailEnd = nextDue.AddSeconds((long)(tail.Remaining - 1) * tail.SecondsPerUnit);
+            if (tailEnd > start) start = tailEnd;
+        }
+        if (unit.GenerationSeconds == 0 && start == createdAt)
+            reserve.Amount += request.Amount;
+        else
+        {
+            long seconds = (long)unit.GenerationSeconds * request.Amount;
+            if (seconds >= (DateTimeOffset.MaxValue - start).TotalSeconds)
+                return BadRequest("Build duration exceeds the supported range.");
+            dueAt = start.AddSeconds(unit.GenerationSeconds);
+        }
         _db.UnitBuildOrders.Add(new WorldUnitBuildOrder
         {
             OrderId = request.OrderId, PlayFabId = playerId, UnitId = unit.Id,
-            AmountBuilt = request.Amount, ReadyAmount = reserve.Amount, CreatedAt = DateTimeOffset.UtcNow
+            AmountBuilt = request.Amount, ReadyAmount = reserve.Amount, CreatedAt = createdAt, DueAt = dueAt,
+            Remaining = dueAt.HasValue ? request.Amount : 0, SecondsPerUnit = unit.GenerationSeconds
         });
         await _db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -275,7 +303,8 @@ public sealed class MapController : ControllerBase
                 new WorldResourcesDto { Resources = updatedWallet }, cancellationToken);
         }
         catch (Exception) { /* The committed order and HTTP response remain authoritative. */ }
-        return Ok(new BuildUnitsResponse(unit.Id, request.Amount, reserve.Amount, updatedWallet));
+        return Ok(new BuildUnitsResponse(unit.Id, request.Amount, reserve.Amount, updatedWallet, dueAt.HasValue,
+            dueAt.HasValue ? Progress(request.OrderId, request.Amount, unit.GenerationSeconds, dueAt.Value, DateTimeOffset.UtcNow) : null));
     }
 
     private sealed class UnitCatalogDto
@@ -288,12 +317,17 @@ public sealed class MapController : ControllerBase
 
     private sealed class UnitResourceDto { public string Name { get; init; } = string.Empty; public long Amount { get; init; } }
     private sealed class UnitCostDto { public string ResourceName { get; init; } = string.Empty; public long Amount { get; init; } }
-    private sealed record BuildUnitsResponse(string UnitId, int AmountBuilt, long ReadyAmount, IReadOnlyList<StrikeSector.World.Domain.Contracts.WorldPlayerResourceDto> Resources);
+    private sealed record BuildUnitsResponse(string UnitId, int AmountBuilt, long ReadyAmount, IReadOnlyList<StrikeSector.World.Domain.Contracts.WorldPlayerResourceDto> Resources, bool Pending, BuildProgress? Progress);
+    private sealed record BuildProgress(string OrderId, int Quantity, double DurationSeconds, double RemainingSeconds);
+    private static BuildProgress Progress(string id, int quantity, int seconds, DateTimeOffset due, DateTimeOffset now) =>
+        new(id, quantity, seconds, Math.Max(0, (due - now).TotalSeconds));
 
     private sealed class UnitCatalogEntryDto
     {
+        public List<BuildProgress> ActiveOrders { get; init; } = [];
         public string Id { get; init; } = string.Empty;
         public string DisplayName { get; init; } = string.Empty;
+        public int GenerationSeconds { get; init; }
         public decimal SecondsPerHex { get; init; }
         public bool IsAir { get; init; }
         public bool IsGround { get; init; }

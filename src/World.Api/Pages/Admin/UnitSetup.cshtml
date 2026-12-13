@@ -44,6 +44,9 @@
                                 <input name="unit.Id" value="@unit.Id" maxlength="@ClanUnit.MaxIdLength" required />
                                 <label>Display name</label>
                                 <input name="unit.DisplayName" value="@unit.DisplayName" maxlength="@ClanUnit.MaxDisplayNameLength" placeholder="Defaults to unit ID" />
+                                <label>Generation time per unit (seconds)
+                                    <input name="unit.GenerationSeconds" value="@unit.GenerationSeconds" type="number" min="0" max="2147483647" step="1" required />
+                                </label>
                                 <label>Initial travel time (seconds per hex)</label>
                                 <input name="unit.InitialSecondsPerHex" type="number" value="@unit.InitialSecondsPerHex.ToString(System.Globalization.CultureInfo.InvariantCulture)" min="0.01" max="9999999999.99" step="0.01" required />
                                 <fieldset class="unit-costs">
@@ -90,7 +93,10 @@
                         <input id="@fieldId-id" name="NewUnit.Id" value="@input.Id" maxlength="@ClanUnit.MaxIdLength" required placeholder="Enter unit ID" />
                         <label for="@fieldId-display-name">Display name</label>
                         <input id="@fieldId-display-name" name="NewUnit.DisplayName" value="@input.DisplayName" maxlength="@ClanUnit.MaxDisplayNameLength" placeholder="Defaults to unit ID" />
-                        <label for="@fieldId-seconds">Initial travel time (seconds per hex)</label>
+                        <label>Generation time per unit (seconds)
+                                    <input name="NewUnit.GenerationSeconds" value="@input.GenerationSeconds" type="number" min="0" max="2147483647" step="1" required />
+                                </label>
+                                <label for="@fieldId-seconds">Initial travel time (seconds per hex)</label>
                         <input id="@fieldId-seconds" name="NewUnit.InitialSecondsPerHex" type="number" value="@input.InitialSecondsPerHex.ToString(System.Globalization.CultureInfo.InvariantCulture)" min="0.01" max="9999999999.99" step="0.01" required />
                         <fieldset class="unit-costs">
                             <legend>Generation cost per unit</legend>
