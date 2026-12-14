@@ -192,10 +192,10 @@ public sealed class MapController : ControllerBase
                 Id = u.Id, DisplayName = u.DisplayName, GenerationSeconds = u.GenerationSeconds, SecondsPerHex = u.InitialSecondsPerHex,
                 IsAir = u.IsAir, IsGround = u.IsGround, IsWater = u.IsWater,
                 ReadyAmount = owned.GetValueOrDefault(u.Id), ActiveOrders = progress[u.Id].ToList(),
-                Costs = u.Costs.Select(c => new UnitCostDto
+                Costs = resourceNames.Select(resource => new UnitCostDto
                 {
-                    ResourceName = resourceNames.GetValueOrDefault(c.ResourceDefinitionId, "Resource"),
-                    Amount = c.Amount
+                    ResourceName = resource.Value,
+                    Amount = u.Costs.FirstOrDefault(c => c.ResourceDefinitionId == resource.Key)?.Amount ?? 0
                 }).ToList()
             }).ToList()
         });
