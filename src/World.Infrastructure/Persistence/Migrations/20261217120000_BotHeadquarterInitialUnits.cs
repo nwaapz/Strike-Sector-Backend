@@ -21,10 +21,10 @@ public sealed class BotHeadquarterInitialUnits : Migration
                 table.PrimaryKey("PK_GameSettings", x => x.Id);
                 table.CheckConstraint("CK_WorldGameSettings_BotHeadquarterInitialUnitCount", "\"BotHeadquarterInitialUnitCount\" >= 0");
             });
-        migrationBuilder.InsertData(
-            table: "GameSettings",
-            columns: new[] { "Id", "BotHeadquarterInitialUnitCount" },
-            values: new object[] { 1, 10 });
+        migrationBuilder.Sql("""
+            INSERT INTO "GameSettings" ("Id", "BotHeadquarterInitialUnitCount")
+            VALUES (1, 10);
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.DropTable("GameSettings");
