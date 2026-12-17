@@ -34,6 +34,7 @@ public sealed class WorldDbContext : DbContext
     public DbSet<WorldSettlement> Settlements => Set<WorldSettlement>();
     public DbSet<PlayerSpawnSettings> PlayerSpawnSettings => Set<PlayerSpawnSettings>();
     public DbSet<WorldTravelSettings> TravelSettings => Set<WorldTravelSettings>();
+    public DbSet<WorldGameSettings> GameSettings => Set<WorldGameSettings>();
     public DbSet<CountryPlace> CountryPlaces => Set<CountryPlace>();
     public DbSet<WorldSettlementProduction> SettlementProduction => Set<WorldSettlementProduction>();
 
@@ -96,6 +97,13 @@ public sealed class WorldDbContext : DbContext
         });
         modelBuilder.Entity<PlayerSpawnSettings>().Property(s => s.Id).ValueGeneratedNever();
         modelBuilder.Entity<WorldTravelSettings>().Property(s => s.Id).ValueGeneratedNever();
+        modelBuilder.Entity<WorldGameSettings>(entity =>
+        {
+            entity.Property(s => s.Id).ValueGeneratedNever();
+            entity.ToTable(table => table.HasCheckConstraint(
+                "CK_WorldGameSettings_BotHeadquarterInitialUnitCount",
+                "\"BotHeadquarterInitialUnitCount\" >= 0"));
+        });
         modelBuilder.Entity<CountryPlace>(entity =>
         {
             entity.HasKey(p => new { p.Country, p.SourceId });

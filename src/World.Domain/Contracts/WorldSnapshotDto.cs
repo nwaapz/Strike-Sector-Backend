@@ -7,6 +7,7 @@ public sealed class WorldSnapshotDto
     public IReadOnlyList<WorldSnapshotPlayerDto> Players { get; init; } = [];
     public IReadOnlyList<WorldPlayerResourceDto> Resources { get; init; } = [];
     public IReadOnlyList<WorldSettlementDto> Settlements { get; init; } = [];
+    public int BotHeadquarterInitialUnitCount { get; init; } = 10;
     public string LandBits { get; init; } = string.Empty;
     public string VoidBits { get; init; } = string.Empty;
 }

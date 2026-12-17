@@ -491,6 +491,22 @@ namespace World.Infrastructure.Persistence.Migrations
                     b.ToTable("TravelSettings");
                 });
 
+            modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldGameSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("BotHeadquarterInitialUnitCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("GameSettings", t =>
+                        {
+                            t.HasCheckConstraint("CK_WorldGameSettings_BotHeadquarterInitialUnitCount", "\"BotHeadquarterInitialUnitCount\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("StrikeSector.World.Domain.Simulation.ScheduledEvent", b =>
                 {
                     b.Property<Guid>("Id")

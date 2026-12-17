@@ -16,6 +16,7 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
 {
     [BindProperty] public int TargetCount { get; set; } = 100;
     [BindProperty] public int NeighbourRadius { get; set; } = 1;
+    [BindProperty] public int BotHeadquarterInitialUnitCount { get; set; } = 10;
     [BindProperty] public string? Places { get; set; }
     public int Count { get; private set; }
     public int AvailableToBuild { get; private set; }
@@ -48,9 +49,28 @@ public sealed class SettlementsModel(WorldDbContext db, WorldBoundsService bound
         Settlements = await db.Settlements.AsNoTracking().Include(s => s.Production)
             .OrderBy(s => s.Name).Skip((PageNumber - 1) * PageSize).Take(PageSize).ToListAsync(ct);
         Resources = await db.ResourceDefinitions.AsNoTracking().OrderBy(r => r.SortOrder).ToListAsync(ct);
+        BotHeadquarterInitialUnitCount = (await db.GameSettings.AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == 1, ct))?.BotHeadquarterInitialUnitCount ?? 10;
         Count = total;
         AvailableToBuild = await CountAvailableAsync(ct);
         ImportedPlaceCount = await db.CountryPlaces.CountAsync(p => p.Country == "ukraine", ct);
+    }
+
+    public async Task<IActionResult> OnPostBotHqInitialUnitsAsync(CancellationToken ct)
+    {
+        if (!ModelState.IsValid || BotHeadquarterInitialUnitCount < 0 || BotHeadquarterInitialUnitCount > 100000)
+            return BadRequest("Bot HQ initial units must be between 0 and 100000.");
+
+        var settings = await db.GameSettings.FindAsync([1], ct);
+        if (settings is null)
+        {
+            settings = new WorldGameSettings();
+            db.GameSettings.Add(settings);
+        }
+        settings.BotHeadquarterInitialUnitCount = BotHeadquarterInitialUnitCount;
+        await db.SaveChangesAsync(ct);
+        Status = "Bot HQ initial unit count saved.";
+        return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostClearAsync(CancellationToken ct)

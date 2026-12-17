@@ -37,6 +37,8 @@ public sealed class WorldSnapshotService
         var settlements = await _db.Settlements.AsNoTracking()
             .Select(s => new WorldSettlementDto(s.Id, s.Name, s.X, s.Y, s.OwnerPlayFabId))
             .ToListAsync(cancellationToken);
+        var gameSettings = await _db.GameSettings.AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == 1, cancellationToken);
 
         return new WorldSnapshotDto
         {
@@ -65,6 +67,7 @@ public sealed class WorldSnapshotService
                 .ToList(),
             Resources = resources,
             Settlements = settlements,
+            BotHeadquarterInitialUnitCount = gameSettings?.BotHeadquarterInitialUnitCount ?? 10,
             LandBits = Convert.ToBase64String(PackBits(bounds, paint, TerrainPaintKind.Land)),
             VoidBits = Convert.ToBase64String(PackBits(bounds, paint, TerrainPaintKind.Void))
         };
@@ -83,6 +86,8 @@ public sealed class WorldSnapshotService
         var settlements = await _db.Settlements.AsNoTracking()
             .Select(s => new WorldSettlementDto(s.Id, s.Name, s.X, s.Y, s.OwnerPlayFabId))
             .ToListAsync(cancellationToken);
+        var gameSettings = await _db.GameSettings.AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == 1, cancellationToken);
 
         return new WorldSnapshotDto
         {
@@ -99,6 +104,7 @@ public sealed class WorldSnapshotService
                 PlayFabId = p.PlayFabId, DisplayName = p.DisplayName, X = p.X, Y = p.Y
             }).ToList(),
             Settlements = settlements,
+            BotHeadquarterInitialUnitCount = gameSettings?.BotHeadquarterInitialUnitCount ?? 10,
             LandBits = Convert.ToBase64String(PackBits(bounds, paint, TerrainPaintKind.Land)),
             VoidBits = Convert.ToBase64String(PackBits(bounds, paint, TerrainPaintKind.Void))
         };

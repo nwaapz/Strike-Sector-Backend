@@ -11,6 +11,15 @@
     <p>@Model.Status</p>
 }
 <section class="admin-card">
+    <h2>Bot HQ starting units</h2>
+    <p>Every bot HQ in a city combat map starts with this many units. Player HQ counts continue to come from the combat map.</p>
+    <form method="post" asp-page-handler="BotHqInitialUnits" class="action-row">
+        <label asp-for="BotHeadquarterInitialUnitCount">Initial units</label>
+        <input asp-for="BotHeadquarterInitialUnitCount" type="number" min="0" max="100000" required />
+        <button type="submit">Save bot HQ count</button>
+    </form>
+</section>
+<section class="admin-card">
     <h2>Randomize bot production</h2>
     <p>Assign every bot settlement a new amount per resource using the minimum and maximum configured in <a asp-page="/Admin/ServerConfig">Server Config</a>. Player-owned settlements are not changed.</p>
     <form method="post" asp-page-handler="RandomizeBotProduction"
