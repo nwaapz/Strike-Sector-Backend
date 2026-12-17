@@ -64,10 +64,16 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           envs: GHCR_USER,GHCR_TOKEN
           script: |
-            echo "$GHCR_TOKEN" | sudo docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            docker_config=$(mktemp -d)
+            trap 'sudo rm -rf "$docker_config"' EXIT
+            echo "$GHCR_TOKEN" | sudo env DOCKER_CONFIG="$docker_config" docker login ghcr.io -u "$GHCR_USER" --password-stdin
             cd /opt/strike-sector
-            sudo docker compose -f docker-compose.prod.yml pull
-            sudo docker compose -f docker-compose.prod.yml up -d
+            sudo env DOCKER_CONFIG="$docker_config" docker compose -f docker-compose.prod.yml pull
+            if ! sudo env DOCKER_CONFIG="$docker_config" docker compose -f docker-compose.prod.yml up -d; then
+              sudo env DOCKER_CONFIG="$docker_config" docker compose -f docker-compose.prod.yml ps --all
+              sudo env DOCKER_CONFIG="$docker_config" docker compose -f docker-compose.prod.yml logs --no-color --tail=200 world-api
+              exit 1
+            fi
         env:
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
