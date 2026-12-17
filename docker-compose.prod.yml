@@ -44,6 +44,7 @@ services:
       PlayFab__SecretKey: ${PLAYFAB_SECRET:-}
     volumes:
       - uploads:/app/wwwroot/uploads
+      - armies:/app/App_Data
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
       interval: 10s
@@ -64,3 +65,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  armies:
