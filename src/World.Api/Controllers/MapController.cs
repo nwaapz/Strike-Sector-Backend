@@ -551,11 +551,31 @@ public sealed class MapController : ControllerBase
 
     [HttpPost("armies/{id:long}/return")]
     public async Task<IActionResult> ReturnArmy(long id,
-        [FromServices] StrikeSector.World.Api.Hosted.ArmyMovementService armies)
+        [FromServices] StrikeSector.World.Api.Hosted.ArmyMovementService armies,
+        CancellationToken cancellationToken)
     {
         string? owner = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrEmpty(owner)) return Unauthorized();
-        try { await armies.ReturnAndPublishAsync(owner, id); return Ok(); }
+        try
+        {
+            var target = armies.GetArrivedTarget(owner, id);
+            await armies.ReturnAndPublishAsync(owner, id);
+            await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+            await WorldResourceProductionProcessor.LockWorldAsync(_db, cancellationToken);
+            var city = await _db.Settlements.SingleOrDefaultAsync(s => s.X == target.X && s.Y == target.Y,
+                cancellationToken);
+            int? resetCount = null;
+            if (city is { OwnerPlayFabId: null })
+            {
+                city.DefenderCount = null;
+                await _db.SaveChangesAsync(cancellationToken);
+                resetCount = await _db.GameSettings.AsNoTracking().Where(s => s.Id == 1)
+                    .Select(s => (int?)s.BotHeadquarterInitialUnitCount)
+                    .SingleOrDefaultAsync(cancellationToken) ?? 10;
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return Ok(new { cityId = city?.Id, defenderCount = resetCount });
+        }
         catch (InvalidOperationException ex) { return Conflict(ex.Message); }
     }
 

@@ -71,6 +71,18 @@ public sealed class ArmyMovementService : BackgroundService
             return pair.Key;
         }
     }
+
+    public (int X, int Y) GetArrivedTarget(string owner, long armyId)
+    {
+        lock (gate)
+        {
+            var plan = plans.Values.SingleOrDefault(p => p.Owner == owner && p.Id == armyId &&
+                p.Started.HasValue && !p.Returning.HasValue && !p.Returned.HasValue);
+            if (plan is null || !Sample(plan, DateTimeOffset.UtcNow).A)
+                throw new InvalidOperationException("The attacking army has not arrived at its target.");
+            return (plan.Path[^2], plan.Path[^1]);
+        }
+    }
     public long Launch(string owner, string token)
     {
         lock (gate)
