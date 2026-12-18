@@ -17,7 +17,8 @@ public sealed class WorldResourcesDto
     public IReadOnlyList<WorldPlayerResourceDto> Resources { get; init; } = [];
 }
 
-public sealed record WorldSettlementDto(Guid Id, string Name, int X, int Y, string? OwnerPlayFabId);
+public sealed record WorldSettlementDto(Guid Id, string Name, int X, int Y, string? OwnerPlayFabId,
+    int DefenderCount);
 
 public sealed class WorldSnapshotBoundsDto
 {

@@ -58,6 +58,19 @@ public sealed class ArmyMovementService : BackgroundService
             return plan.Deck;
         }
     }
+
+    public string GetArrivedAssaultToken(string owner, long armyId, int targetX, int targetY)
+    {
+        lock (gate)
+        {
+            var pair = plans.SingleOrDefault(p => p.Value.Owner == owner && p.Value.Id == armyId &&
+                p.Value.Started.HasValue && !p.Value.Returning.HasValue && !p.Value.Returned.HasValue);
+            if (pair.Value is null || pair.Value.Path[^2] != targetX || pair.Value.Path[^1] != targetY ||
+                !Sample(pair.Value, DateTimeOffset.UtcNow).A)
+                throw new InvalidOperationException("The attacking army has not arrived at this city.");
+            return pair.Key;
+        }
+    }
     public long Launch(string owner, string token)
     {
         lock (gate)

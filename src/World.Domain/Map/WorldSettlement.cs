@@ -7,6 +7,7 @@ public sealed class WorldSettlement
     public int X { get; set; }
     public int Y { get; set; }
     public string? OwnerPlayFabId { get; set; }
+    public int? DefenderCount { get; set; }
     public DateTimeOffset? ProductionStartedAt { get; set; }
     public List<WorldSettlementProduction> Production { get; set; } = [];
 }

@@ -116,19 +116,13 @@ public sealed class WorldPlayerService
                 row => row.ResourceDefinitionId,
                 def => def.Id,
                 (row, def) => new { row.Amount, def.Id, def.Name, def.SortOrder })
-            .GroupJoin(
-                from settlement in _db.Settlements
-                where settlement.OwnerPlayFabId == playFabId
-                from production in settlement.Production
-                select production,
-                walletRow => walletRow.Id,
-                production => production.ResourceDefinitionId,
-                (walletRow, productionRows) => new { walletRow, productionRows })
-            .OrderBy(x => x.walletRow.SortOrder)
-            .ThenBy(x => x.walletRow.Name)
-            .SelectMany(x => x.productionRows.DefaultIfEmpty(),
-                (x, production) => new WorldPlayerResourceDto(
-                    x.walletRow.Name, x.walletRow.Amount, production == null ? 0 : production.AmountPerTick))
+            .OrderBy(x => x.SortOrder)
+            .ThenBy(x => x.Name)
+            .Select(x => new WorldPlayerResourceDto(
+                x.Name, x.Amount,
+                _db.SettlementProduction.Where(p => p.ResourceDefinitionId == x.Id &&
+                    _db.Settlements.Any(s => s.Id == p.SettlementId && s.OwnerPlayFabId == playFabId))
+                    .Sum(p => (int?)p.AmountPerTick) ?? 0))
             .ToListAsync(cancellationToken);
         await _cache.SetJsonAsync(key, wallet, cancellationToken);
         return wallet;

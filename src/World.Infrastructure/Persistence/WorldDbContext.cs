@@ -115,11 +115,11 @@ public sealed class WorldDbContext : DbContext
         modelBuilder.Entity<WorldSettlement>(entity =>
         {
             entity.HasIndex(s => new { s.X, s.Y }).IsUnique();
-            entity.HasIndex(s => s.OwnerPlayFabId).IsUnique();
+            entity.HasIndex(s => s.OwnerPlayFabId);
             entity.Property(s => s.Name).HasMaxLength(128);
             entity.Property(s => s.OwnerPlayFabId).HasMaxLength(64);
-            entity.HasOne<WorldPlayer>().WithOne()
-                .HasForeignKey<WorldSettlement>(s => s.OwnerPlayFabId)
+            entity.HasOne<WorldPlayer>().WithMany()
+                .HasForeignKey(s => s.OwnerPlayFabId)
                 .OnDelete(DeleteBehavior.SetNull);
             entity.HasMany(s => s.Production).WithOne()
                 .HasForeignKey(p => p.SettlementId).OnDelete(DeleteBehavior.Cascade);

@@ -363,6 +363,9 @@ namespace World.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int?>("DefenderCount")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset?>("ProductionStartedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -374,8 +377,7 @@ namespace World.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OwnerPlayFabId")
-                        .IsUnique();
+                    b.HasIndex("OwnerPlayFabId");
 
                     b.HasIndex("X", "Y")
                         .IsUnique();
@@ -710,8 +712,8 @@ namespace World.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("StrikeSector.World.Domain.Map.WorldSettlement", b =>
                 {
                     b.HasOne("StrikeSector.World.Domain.Map.WorldPlayer", null)
-                        .WithOne()
-                        .HasForeignKey("StrikeSector.World.Domain.Map.WorldSettlement", "OwnerPlayFabId")
+                        .WithMany()
+                        .HasForeignKey("OwnerPlayFabId")
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 

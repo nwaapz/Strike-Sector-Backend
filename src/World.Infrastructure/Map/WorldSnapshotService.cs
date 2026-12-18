@@ -34,11 +34,13 @@ public sealed class WorldSnapshotService
         var paint = await _paint.GetMapAsync(cancellationToken);
         var others = await _players.ListAsync(cancellationToken);
         var resources = await _players.ListWalletAsync(self.PlayFabId, cancellationToken);
-        var settlements = await _db.Settlements.AsNoTracking()
-            .Select(s => new WorldSettlementDto(s.Id, s.Name, s.X, s.Y, s.OwnerPlayFabId))
-            .ToListAsync(cancellationToken);
         var gameSettings = await _db.GameSettings.AsNoTracking()
             .SingleOrDefaultAsync(s => s.Id == 1, cancellationToken);
+        int botDefenders = gameSettings?.BotHeadquarterInitialUnitCount ?? 10;
+        var settlements = await _db.Settlements.AsNoTracking()
+            .Select(s => new WorldSettlementDto(s.Id, s.Name, s.X, s.Y, s.OwnerPlayFabId,
+                s.DefenderCount ?? (s.OwnerPlayFabId == null ? botDefenders : 0)))
+            .ToListAsync(cancellationToken);
 
         return new WorldSnapshotDto
         {
@@ -83,11 +85,13 @@ public sealed class WorldSnapshotService
         var bounds = await _bounds.GetAsync(cancellationToken);
         var paint = await _paint.GetMapAsync(cancellationToken);
         var players = await _players.ListAsync(cancellationToken);
-        var settlements = await _db.Settlements.AsNoTracking()
-            .Select(s => new WorldSettlementDto(s.Id, s.Name, s.X, s.Y, s.OwnerPlayFabId))
-            .ToListAsync(cancellationToken);
         var gameSettings = await _db.GameSettings.AsNoTracking()
             .SingleOrDefaultAsync(s => s.Id == 1, cancellationToken);
+        int botDefenders = gameSettings?.BotHeadquarterInitialUnitCount ?? 10;
+        var settlements = await _db.Settlements.AsNoTracking()
+            .Select(s => new WorldSettlementDto(s.Id, s.Name, s.X, s.Y, s.OwnerPlayFabId,
+                s.DefenderCount ?? (s.OwnerPlayFabId == null ? botDefenders : 0)))
+            .ToListAsync(cancellationToken);
 
         return new WorldSnapshotDto
         {

@@ -97,6 +97,72 @@ public sealed class MapController : ControllerBase
 
     public sealed record ChooseStartingCityRequest(Guid CityId);
 
+    public sealed record CityAssaultRequest(long ArmyId, string UnitId, int Amount);
+
+    [HttpPost("cities/{cityId:guid}/assault")]
+    public async Task<IActionResult> AssaultCity(Guid cityId, [FromBody] CityAssaultRequest request,
+        [FromServices] StrikeSector.World.Api.Hosted.ArmyMovementService armies,
+        CancellationToken cancellationToken)
+    {
+        string? playerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(playerId)) return Unauthorized();
+        if (request is null || string.IsNullOrWhiteSpace(request.UnitId) || request.Amount <= 0)
+            return BadRequest("Choose a positive unit stack.");
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+        await WorldResourceProductionProcessor.LockWorldAsync(_db, cancellationToken);
+        var city = await _db.Settlements.SingleOrDefaultAsync(s => s.Id == cityId, cancellationToken);
+        if (city is null) return NotFound("City no longer exists.");
+        if (city.OwnerPlayFabId == playerId) return Conflict("City is already yours.");
+        if (city.OwnerPlayFabId is not null) return Conflict("Only bot cities can be assaulted here.");
+        string token;
+        try { token = armies.GetArrivedAssaultToken(playerId, request.ArmyId, city.X, city.Y); }
+        catch (InvalidOperationException ex) { return Conflict(ex.Message); }
+        var reservation = await _db.ArmyUnitReservations.SingleOrDefaultAsync(u => u.Token == token &&
+            u.PlayFabId == playerId && u.UnitId == request.UnitId, cancellationToken);
+        if (reservation is null || reservation.Amount < request.Amount)
+            return Conflict("The attacking army does not have that many units remaining.");
+
+        int initialDefenders = await _db.GameSettings.AsNoTracking().Where(s => s.Id == 1)
+            .Select(s => (int?)s.BotHeadquarterInitialUnitCount).SingleOrDefaultAsync(cancellationToken) ?? 10;
+        int defenders = city.DefenderCount ?? initialDefenders;
+        reservation.Amount -= request.Amount;
+        bool captured = request.Amount > defenders;
+        int remaining = Math.Abs(defenders - request.Amount);
+        city.DefenderCount = remaining;
+        if (captured)
+        {
+            var now = DateTimeOffset.UtcNow;
+            city.OwnerPlayFabId = playerId;
+            city.ProductionStartedAt = now;
+            // Keep this city's configured production rates; start crediting its new owner now.
+            await _db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE "SettlementProduction" SET "CreditedThrough" = {now}
+                WHERE "SettlementId" = {city.Id}
+                """, cancellationToken);
+            await _db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "SettlementProduction"
+                    ("SettlementId", "ResourceDefinitionId", "AmountPerTick", "IntervalSeconds", "CreditedThrough")
+                SELECT {city.Id}, r."Id", r."ProductionAmountPerTick",
+                       GREATEST(1, r."ProductionIntervalSeconds"), {now}
+                FROM "ResourceDefinitions" r
+                ON CONFLICT ("SettlementId", "ResourceDefinitionId") DO NOTHING
+                """, cancellationToken);
+        }
+        await _db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        await _cache.RemoveAsync(WorldCacheKeys.Wallet(playerId), cancellationToken);
+        var wallet = await _players.ListWalletAsync(playerId, cancellationToken);
+        try
+        {
+            await _hub.Clients.User(playerId).SendAsync("WorldResources",
+                new WorldResourcesDto { Resources = wallet }, cancellationToken);
+        }
+        catch (Exception) { }
+        return Ok(new { cityId, captured, ownerPlayFabId = city.OwnerPlayFabId,
+            defenderCount = remaining, resources = wallet });
+    }
+
     [HttpGet("cities/{cityId:guid}/resources")]
     public async Task<IActionResult> GetCityResources(Guid cityId, CancellationToken cancellationToken)
     {
