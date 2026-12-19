@@ -1,5 +1,9 @@
 using Microsoft.AspNetCore.SignalR;
 using StrikeSector.World.Api.Hubs;
+using Microsoft.EntityFrameworkCore;
+using StrikeSector.World.Domain.Team;
+using StrikeSector.World.Infrastructure.Economy;
+using StrikeSector.World.Infrastructure.Persistence;
 
 namespace StrikeSector.World.Api.Hosted;
 
@@ -9,10 +13,15 @@ public sealed class ArmyMovementService : BackgroundService
 {
     private readonly IHubContext<MapHub> hub;
     private readonly string statePath;
+    private readonly IServiceScopeFactory scopes;
+    private readonly ILogger<ArmyMovementService> logger;
     private static readonly System.Text.Json.JsonSerializerOptions json = new() { IncludeFields = true };
-    public ArmyMovementService(IHubContext<MapHub> hub, IWebHostEnvironment environment, IConfiguration configuration)
+    public ArmyMovementService(IHubContext<MapHub> hub, IWebHostEnvironment environment, IConfiguration configuration,
+        IServiceScopeFactory scopes, ILogger<ArmyMovementService> logger)
     {
         this.hub = hub;
+        this.scopes = scopes;
+        this.logger = logger;
         statePath = Path.GetFullPath(configuration["Armies:StatePath"] ??
             Path.Combine(environment.ContentRootPath, "App_Data", "armies.json"));
         if (File.Exists(statePath))
@@ -33,6 +42,7 @@ public sealed class ArmyMovementService : BackgroundService
         public DateTimeOffset? Started;
         public DateTimeOffset? Returning;
         public DateTimeOffset? Returned;
+        public bool ReserveReleased;
     }
     public string Preview(string owner, int[] path, double stepSeconds, string deck = "")
     {
@@ -210,6 +220,50 @@ public sealed class ArmyMovementService : BackgroundService
         foreach (var key in plans.Where(pair => !pair.Value.Started.HasValue && pair.Value.Expires < now)
                      .Select(pair => pair.Key).ToArray()) plans.Remove(key);
     }
+
+    // Removing the reservation and crediting the inventory in one transaction
+    // makes recovery safe if the process stops before the movement file is saved.
+    private async Task ReleaseReserveAsync(string token, string owner, CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WorldDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await WorldResourceProductionProcessor.LockWorldAsync(db, ct);
+        var reservations = await db.ArmyUnitReservations
+            .Where(r => r.Token == token && r.PlayFabId == owner).ToListAsync(ct);
+        var updates = new List<(string Unit, long Amount)>();
+        foreach (var reservation in reservations)
+        {
+            if (reservation.Amount > 0)
+            {
+                var stock = await db.PlayerUnits.SingleOrDefaultAsync(
+                    u => u.PlayFabId == owner && u.UnitId == reservation.UnitId, ct);
+                if (stock is null)
+                {
+                    stock = new WorldPlayerUnit { PlayFabId = owner, UnitId = reservation.UnitId };
+                    db.PlayerUnits.Add(stock);
+                }
+                stock.Amount = checked(stock.Amount + reservation.Amount);
+                updates.Add((stock.UnitId, stock.Amount));
+            }
+            db.ArmyUnitReservations.Remove(reservation);
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        foreach (var update in updates)
+        {
+            try
+            {
+                await hub.Clients.User(owner).SendAsync("UnitReserveChanged",
+                    new { unitId = update.Unit, readyAmount = update.Amount }, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Could not notify {Owner} of returned units", owner);
+            }
+        }
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
@@ -219,24 +273,54 @@ public sealed class ArmyMovementService : BackgroundService
             await publishGate.WaitAsync(stoppingToken);
             try
             {
+            (string Token, string Owner, long Id)[] due;
+            lock (gate)
+            {
+                var now = DateTimeOffset.UtcNow;
+                due = plans.Where(pair => !pair.Value.ReserveReleased &&
+                    (pair.Value.Returned.HasValue ||
+                     (pair.Value.Returning.HasValue && Sample(pair.Value, now).D)))
+                    .Select(pair => (pair.Key, pair.Value.Owner, pair.Value.Id)).ToArray();
+            }
             List<(string Owner, Frame Frame)> frames = new();
+            foreach (var item in due)
+            {
+                try
+                {
+                    await ReleaseReserveAsync(item.Token, item.Owner, stoppingToken);
+                    lock (gate)
+                    {
+                        var plan = plans[item.Token];
+                        bool wasReturned = plan.Returned.HasValue;
+                        var previousReturn = plan.Returned;
+                        plan.Returned ??= DateTimeOffset.UtcNow;
+                        plan.ReserveReleased = true;
+                        try { Save(); }
+                        catch
+                        {
+                            plan.Returned = previousReturn;
+                            plan.ReserveReleased = false;
+                            throw;
+                        }
+                        if (!wasReturned)
+                            frames.Add((plan.Owner, new Frame(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                                [Sample(plan, DateTimeOffset.UtcNow)])));
+                    }
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    logger.LogError(ex, "Could not complete army return {ArmyId}; retrying", item.Id);
+                }
+            }
             lock (gate)
             {
                 Prune();
                 foreach (string owner in plans.Values.Where(p => p.Started.HasValue && !p.Returned.HasValue).Select(p => p.Owner).Distinct())
                 {
                     var frame = SnapshotLocked(owner, DateTimeOffset.UtcNow);
-                    var changed = frame.P.Where(p => !p.A || !completed.Contains(p.I)).ToArray();
+                    var changed = frame.P.Where(p => !p.D && (!p.A || !completed.Contains(p.I))).ToArray();
                     if (changed.Length > 0) frames.Add((owner, new(frame.T, changed)));
                 }
-                bool anyReturned = false;
-                foreach (var plan in plans.Values.Where(p => p.Returning.HasValue && !p.Returned.HasValue &&
-                    Sample(p, DateTimeOffset.UtcNow).D))
-                {
-                    plan.Returned = DateTimeOffset.UtcNow;
-                    anyReturned = true;
-                }
-                if (anyReturned) Save();
             }
             foreach (var item in frames)
             {
