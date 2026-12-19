@@ -22,7 +22,10 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/Admin/Login");
 });
 builder.Services.AddOpenApi();
-builder.Services.AddSignalR();
+builder.Services.AddSignalR().AddHubOptions<MapHub>(options =>
+{
+    options.KeepAliveInterval = TimeSpan.FromSeconds(5);
+});
 builder.Services.AddSingleton<StrikeSector.World.Api.Hosted.ArmyMovementService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<StrikeSector.World.Api.Hosted.ArmyMovementService>());
 builder.Services.AddWorldInfrastructure(builder.Configuration);
